@@ -3,6 +3,7 @@
  * files with the edits written in. Several files are packed into one zip. Everything runs in the
  * browser; nothing is uploaded.
  */
+import { i18n } from './i18n.svelte';
 import { zipSync } from 'fflate';
 import type { FileKind } from './saveFile';
 import { applyAffine, pageWidth, type Note, type PageObject } from './format/note';
@@ -46,8 +47,8 @@ export interface ExportPage {
 export interface ExportResult {
   blob: Blob;
   fileName: string;
-  /** Objects that could not be drawn, with the reason. */
-  problems: string[];
+  /** Resolve warnings at display time so they follow language changes after export. */
+  problems: (() => string)[];
 }
 
 const MM_PER_INCH = 25.4;
@@ -156,10 +157,9 @@ async function renderPdfPagePngs(open: OpenNote, scene: PageScene) {
   return pngs;
 }
 
-function fontProblems(fileName: string, pageNumber: number, scene: PageScene): string[] {
+function fontProblems(fileName: string, pageNumber: number, scene: PageScene): (() => string)[] {
   return scene.missingFonts.map(
-    (font) =>
-      `${fileName} p${pageNumber}: text in the font ${font} is drawn in the default font (add its .ttf in Info)`,
+    (font) => () => i18n.m.export.missingFont(fileName, pageNumber, font),
   );
 }
 
@@ -168,7 +168,7 @@ export async function exportPages(
   pages: ExportPage[],
   settings: ViewSettings,
   options: ExportOptions,
-  onProgress: (fraction: number, stage: string) => void,
+  onProgress: (fraction: number, stage: () => string) => void,
 ): Promise<ExportResult> {
   const baseName = safeFileName(options.baseName);
   if (options.format === 'json') {
@@ -179,38 +179,37 @@ export async function exportPages(
 
   // PDF and SVG use merged outlines (small files); PNG can rasterise the raw pieces.
   const quality = options.format === 'png' ? 'pieces' : 'union';
-  const problems: string[] = [];
+  const problems: (() => string)[] = [];
   const scenes = [];
   for (const [index, page] of pages.entries()) {
     const target = page.open.note.pages[page.pageIndex];
     const result = await prepareScene(service, page.open, target, settings, page.removed, quality, {
       pictures: options.format === 'png',
       onProgress: (fraction) =>
-        onProgress(
-          (index + fraction) / pages.length,
-          `Preparing page ${index + 1} of ${pages.length}`,
+        onProgress((index + fraction) / pages.length, () =>
+          i18n.m.export.preparing(index + 1, pages.length),
         ),
     });
     for (const failure of result.failures) {
-      problems.push(
-        `${page.open.fileName} p${target.number}: object ${failure.uuid}: ${failure.message}`,
+      problems.push(() =>
+        i18n.m.export.object(page.open.fileName, target.number, failure.uuid, failure.message),
       );
     }
     for (const path of result.missingPictures) {
-      problems.push(`${page.open.fileName} p${target.number}: picture ${path} is missing`);
+      problems.push(() => i18n.m.export.missingPicture(page.open.fileName, target.number, path));
     }
     problems.push(...fontProblems(page.open.fileName, target.number, result.scene));
     scenes.push({ scene: result.scene, page });
   }
 
   if (options.format === 'pdf') {
-    onProgress(1, 'Writing PDF');
+    onProgress(1, () => i18n.m.export.writingPdf);
     // pdf-lib is large and only needed here, so it is loaded on first use.
     const { scenesToPdf } = await import('./render/pdf');
     const pdf = await scenesToPdf(
       scenes.map(({ scene, page }) => ({ scene, note: page.open.note, noteKey: page.open.key })),
       baseName,
-      { onProblem: (problem) => problems.push(problem) },
+      { onProblem: (_, message) => problems.push(message) },
     );
     return {
       blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }),
@@ -222,7 +221,7 @@ export async function exportPages(
   const files: Record<string, Uint8Array> = {};
   const encoder = new TextEncoder();
   for (const [index, { scene, page }] of scenes.entries()) {
-    onProgress(index / scenes.length, `Writing page ${index + 1} of ${scenes.length}`);
+    onProgress(index / scenes.length, () => i18n.m.export.writingPage(index + 1, scenes.length));
     const name = `${baseName}-${String(index + 1).padStart(2, '0')}`;
     if (options.format === 'png') {
       const scale = options.dpi / MM_PER_INCH / PAGE_UNITS_PER_MM;
@@ -230,7 +229,9 @@ export async function exportPages(
         priority: 'view',
         exact: true,
       });
-      problems.push(...pdfProblems.map((problem) => `${page.open.fileName}: ${problem}`));
+      problems.push(
+        ...pdfProblems.map((problem) => () => i18n.m.pageView.pdf(page.open.fileName, problem)),
+      );
       const png = await sceneToPng(scene, scale, picturesFor(page.open.key));
       files[`${name}.png`] = new Uint8Array(await png.arrayBuffer());
     } else {
@@ -267,24 +268,23 @@ export async function exportPrintPdf(
   view: ViewSettings,
   print: PrintSettings,
   baseName: string,
-  onProgress: (fraction: number, stage: string) => void,
+  onProgress: (fraction: number, stage: () => string) => void,
 ): Promise<ExportResult> {
   const settings = printViewSettings(view, print);
-  const problems: string[] = [];
+  const problems: (() => string)[] = [];
   const sheets = [];
   for (const [index, page] of pages.entries()) {
     const target = page.open.note.pages[page.pageIndex];
     const result = await prepareScene(service, page.open, target, settings, page.removed, 'union', {
       pictures: false,
       onProgress: (fraction) =>
-        onProgress(
-          (index + fraction) / pages.length,
-          `Preparing page ${index + 1} of ${pages.length}`,
+        onProgress((index + fraction) / pages.length, () =>
+          i18n.m.export.preparing(index + 1, pages.length),
         ),
     });
     for (const failure of result.failures) {
-      problems.push(
-        `${page.open.fileName} p${target.number}: object ${failure.uuid}: ${failure.message}`,
+      problems.push(() =>
+        i18n.m.export.object(page.open.fileName, target.number, failure.uuid, failure.message),
       );
     }
     problems.push(...fontProblems(page.open.fileName, target.number, result.scene));
@@ -300,11 +300,11 @@ export async function exportPrintPdf(
       },
     });
   }
-  onProgress(1, 'Writing PDF');
+  onProgress(1, () => i18n.m.export.writingPdf);
   const { scenesToPdf } = await import('./render/pdf');
   const name = safeFileName(baseName);
   const pdf = await scenesToPdf(sheets, name, {
-    onProblem: (problem) => problems.push(problem),
+    onProblem: (_, message) => problems.push(message),
   });
   return {
     blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }),
@@ -362,17 +362,15 @@ export function exportNoteFiles(
     pagesNotRecoloured: 0,
     objectsNotRecoloured: 0,
   };
-  const problems: string[] = [];
+  const problems: (() => string)[] = [];
   const files: Record<string, Uint8Array> = {};
   const taken = new Set<string>();
   const unsupported = notes.filter(({ open }) => !open.note.format.canSave);
   if (unsupported.length) {
     const details = unsupported
       .map(({ open }) => `${open.fileName} (${describeChanges(open.note.format)})`)
-      .join('; ');
-    throw new Error(
-      `Saving as .note is turned off for notebooks from a StarNote newer than ${KNOWN_APP_VERSION}, so they are not damaged: ${details}.`,
-    );
+      .join(i18n.m.messages.groupSeparator);
+    throw new Error(i18n.m.export.disabled(KNOWN_APP_VERSION, details));
   }
   for (const { open, removed, drawn = NOTHING_DRAWN } of notes) {
     const planned = planNoteEdits(open.note, settings, removed, options, drawn);
@@ -383,15 +381,11 @@ export function exportNoteFiles(
     }
     if (planned.summary.pagesNotRecoloured) {
       const count = planned.summary.pagesNotRecoloured;
-      problems.push(
-        `${open.fileName}: the new page colour of ${count} page${count === 1 ? '' : 's'} could not be saved, because the page has no template to hold it.`,
-      );
+      problems.push(() => i18n.m.export.noTemplate(open.fileName, count));
     }
     if (planned.summary.objectsNotRecoloured) {
       const count = planned.summary.objectsNotRecoloured;
-      problems.push(
-        `${open.fileName}: ${count} object${count === 1 ? '' : 's'} kept some old colours, because tags, excerpts and coloured words in text boxes are stored where this app does not write.`,
-      );
+      problems.push(() => i18n.m.export.oldColours(open.fileName, count));
     }
     const fileName = safeFileName(open.fileName.replace(/\.note$/i, ''));
     files[uniqueName(`${fileName}.note`, taken)] = written;
@@ -418,13 +412,13 @@ export function exportNoteFiles(
 
 export { download } from './saveFile';
 
-const FILE_KINDS: Record<ExportFormat | 'note' | 'zip', FileKind> = {
-  pdf: { extension: 'pdf', mime: 'application/pdf', description: 'PDF document' },
-  png: { extension: 'png', mime: 'image/png', description: 'PNG image' },
-  svg: { extension: 'svg', mime: 'image/svg+xml', description: 'SVG drawing' },
-  json: { extension: 'json', mime: 'application/json', description: 'JSON data' },
-  note: { extension: 'note', mime: 'application/octet-stream', description: 'StarNote notebook' },
-  zip: { extension: 'zip', mime: 'application/zip', description: 'Zip archive' },
+const FILE_KINDS = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  json: 'application/json',
+  note: 'application/octet-stream',
+  zip: 'application/zip',
 };
 
 /**
@@ -433,5 +427,12 @@ const FILE_KINDS: Record<ExportFormat | 'note' | 'zip', FileKind> = {
  */
 export function exportFileKind(format: ExportFormat | 'note', fileCount: number): FileKind {
   const isPacked = fileCount > 1 && (format === 'png' || format === 'svg' || format === 'note');
-  return FILE_KINDS[isPacked ? 'zip' : format];
+  const extension = isPacked ? 'zip' : format;
+  return {
+    extension,
+    mime: FILE_KINDS[extension],
+    get description() {
+      return i18n.m.files[extension];
+    },
+  };
 }

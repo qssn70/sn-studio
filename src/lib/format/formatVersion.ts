@@ -13,6 +13,7 @@
  * damage the notebook. To support a new version, compare an export from it with one from the
  * known version, adapt the decoder and writer, and only then add its values here.
  */
+import { i18n } from '../i18n.svelte';
 
 /** The app version whose exports set the known values below. */
 export const KNOWN_APP_VERSION = 'StarNote 1.5.4.1';
@@ -31,10 +32,6 @@ export type FormatMarkerId =
   | 'objectKind';
 
 interface MarkerSpec {
-  label: string;
-  /** Where the marker is stored, for the Info panel and error messages. */
-  source: string;
-  /** Values seen in known notebooks; `objectKind` takes its list from the decoder. */
   known: readonly string[];
   /** Whether a new value turns off saving to `.note`. */
   blocksSaving: boolean;
@@ -43,69 +40,47 @@ interface MarkerSpec {
 /** In the order the Info panel lists them. */
 const MARKERS: Record<FormatMarkerId, MarkerSpec> = {
   wrapper: {
-    label: 'Export wrapper',
-    source: '`extraInfo` version; "none" for an export without the wrapper',
     known: ['none', '2'],
     blocksSaving: true,
   },
   pointsFile: {
-    label: 'Points files',
-    source: 'version in the header of `point/…#points`',
     known: ['1'],
     blocksSaving: true,
   },
   notebookRecord: {
-    label: 'Notebook record',
-    source: '`note/pb/note_info` field 16 (meaning unknown, the same in every notebook)',
     known: ['5'],
     blocksSaving: true,
   },
   extraRecord: {
-    label: 'Extra record',
-    source: '`extra/pb/extra` field 1 (meaning unknown, the same in every notebook)',
     known: ['1'],
     blocksSaving: true,
   },
   documentLayout: {
-    label: 'Document layout',
-    source: '`virtual/doc` field 10 `version`',
     known: ['0'],
     blocksSaving: true,
   },
   template: {
-    label: 'Page templates',
-    source: 'template JSON `version` (1 for a picture page, 2 for dots)',
     known: ['1', '2'],
     blocksSaving: true,
   },
   shapeAttributes: {
-    label: 'Object attributes',
-    source: '`KEY_SHAPE_VERSION` in object field 24',
     known: ['2'],
     blocksSaving: true,
   },
   shapeData: {
-    label: 'Shape data',
-    source: '`featureCollection` `version` in object field 20',
     known: ['4'],
     blocksSaving: true,
   },
   shapeFeature: {
-    label: 'Shape parts',
-    source: 'each feature’s `version` in the shape data',
     known: ['1'],
     blocksSaving: true,
   },
   textBox: {
-    label: 'Text boxes',
-    source: '`<version data-client data-version>` in the text box HTML (field 22)',
     known: ['android 2'],
     // Text is only recoloured through field 4; its HTML is never rewritten.
     blocksSaving: false,
   },
   objectKind: {
-    label: 'Object kinds',
-    source: 'object field 12',
     known: [],
     // Objects of a new kind are not drawn, and the writer copies them unchanged.
     blocksSaving: false,
@@ -150,8 +125,12 @@ export class FormatMarkers {
       const values = [...(this.values.get(id) ?? [])];
       return {
         id,
-        label: spec.label,
-        source: spec.source,
+        get label() {
+          return i18n.m.formatVersion[id].label;
+        },
+        get source() {
+          return i18n.m.formatVersion[id].source;
+        },
         values,
         unknownValues: values.filter((value) => !known.has(value)),
         blocksSaving: spec.blocksSaving,
@@ -165,8 +144,11 @@ export class FormatMarkers {
 /** One line naming the changed markers and their new values, for messages. */
 export function describeChanges(report: FormatReport): string {
   return report.changed
-    .map((marker) => `${marker.label.toLowerCase()} ${marker.unknownValues.join(', ')}`)
-    .join('; ');
+    .map(
+      (marker) =>
+        `${marker.label.toLowerCase()} ${marker.unknownValues.join(i18n.m.messages.listSeparator)}`,
+    )
+    .join(i18n.m.messages.groupSeparator);
 }
 
 const TEXT_VERSION_TAG = /<version\b([^>]*)>/i;

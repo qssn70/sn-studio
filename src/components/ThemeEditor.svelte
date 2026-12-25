@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { FileDown, FileUp, Trash2, X } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import { download, safeFileName } from '../lib/export';
@@ -27,8 +28,7 @@
     try {
       const theme = parseTheme(text);
       const clashesWithBuiltIn = BUILT_IN_THEMES.some((builtIn) => builtIn.name === theme.name);
-      if (clashesWithBuiltIn)
-        return { error: `"${theme.name}" is a built-in theme; pick another name` };
+      if (clashesWithBuiltIn) return { error: i18n.m.themeEditor.clash(theme.name) };
       return { theme };
     } catch (error) {
       if (error instanceof ThemeError) return { error: error.message };
@@ -73,23 +73,26 @@
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
   <div class="modal-box flex max-h-[90vh] max-w-xl flex-col">
     <div class="mb-3 flex items-center justify-between">
-      <h2 class="text-lg font-semibold">{existing ? 'Edit theme' : 'New theme'}</h2>
+      <h2 class="text-lg font-semibold">{existing ? i18n.m.colour.edit : i18n.m.colour.create}</h2>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        aria-label="Close"
+        aria-label={i18n.m.app.close}
         onclick={() => dialog.close()}
       >
         <X size={18} />
       </button>
     </div>
     <p class="muted mb-2">
-      TOML or JSON: a <code>name</code>, a <code>[colors]</code> table of
-      <code>name = "#rrggbb"</code>, and optionally <code>page</code>: the colour for pages.
+      {i18n.m.themeEditor.help} <code>name</code>
+      {i18n.m.themeEditor.colors} <code>[colors]</code>
+      {i18n.m.themeEditor.values}
+      <code>name = "#rrggbb"</code>{i18n.m.themeEditor.optional} <code>page</code>
+      {i18n.m.themeEditor.page}
     </p>
     <textarea
       class="textarea min-h-64 w-full flex-1 font-mono leading-relaxed"
       spellcheck="false"
-      aria-label="Theme file"
+      aria-label={i18n.m.themeEditor.file}
       bind:value={text}></textarea>
     <div class="mt-2 min-h-12">
       {#if 'theme' in parsed}
@@ -100,7 +103,7 @@
                 'flex items-center gap-1 rounded-sm border px-1 ',
                 color.name === parsed.theme.page ? 'border-primary' : 'border-[var(--line)]',
               ]}
-              title={color.name === parsed.theme.page ? 'Page colour' : undefined}
+              title={color.name === parsed.theme.page ? i18n.m.filter.pageColour : undefined}
             >
               <span class="h-3 w-3 rounded-sm" style:background={color.hex}></span>
               {color.name}
@@ -108,15 +111,16 @@
           {/each}
         </div>
         {#if replaces}
-          <p class="text-warning mt-1">Saving replaces your theme “{parsed.theme.name}”.</p>
+          <p class="text-warning mt-1">{i18n.m.themeEditor.replace(parsed.theme.name)}</p>
         {/if}
       {:else}
         <p class="text-error">{parsed.error}</p>
       {/if}
     </div>
-    <div class="modal-action mt-3 items-center">
+    <div class="modal-action flex-wrap gap-y-2 mt-3 items-center">
       <button class="btn btn-ghost btn-sm" onclick={() => importInput.click()}>
-        <FileUp size={16} /> Open file
+        <FileUp size={16} />
+        {i18n.m.themeEditor.open}
       </button>
       <input
         bind:this={importInput}
@@ -129,21 +133,23 @@
         }}
       />
       <button class="btn btn-ghost btn-sm" onclick={exportTheme}>
-        <FileDown size={16} /> Save file
+        <FileDown size={16} />
+        {i18n.m.themeEditor.saveFile}
       </button>
       {#if existing}
         <button class="btn btn-ghost btn-sm text-error" onclick={remove}>
-          <Trash2 size={16} /> Delete
+          <Trash2 size={16} />
+          {i18n.m.app.delete}
         </button>
       {/if}
       <div class="flex-1"></div>
-      <button class="btn btn-sm" onclick={() => dialog.close()}>Cancel</button>
+      <button class="btn btn-sm" onclick={() => dialog.close()}>{i18n.m.app.cancel}</button>
       <button class="btn btn-primary btn-sm" onclick={save} disabled={!('theme' in parsed)}>
-        Save theme
+        {i18n.m.themeEditor.save}
       </button>
     </div>
   </div>
   <form method="dialog" class="modal-backdrop">
-    <button>close</button>
+    <button>{i18n.m.app.close}</button>
   </form>
 </dialog>

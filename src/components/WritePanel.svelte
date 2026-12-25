@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { Copy, FileUp, Palette, PenLine, Pencil, Save, Trash2, X } from '@lucide/svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
@@ -64,27 +65,23 @@
   });
 
   let isEditingColours = $state(false);
-  let colourMessage = $state('');
+  let colourMessage = $state<(() => string) | null>(null);
   let colourImport: HTMLInputElement;
-
-  function plural(count: number, word: string): string {
-    return `${count} ${word}${count === 1 ? '' : 's'}`;
-  }
 
   /** Add colours found in `source` to yours and say what happened. */
   function addFound(found: number[], source: string) {
     if (found.length === 0) {
-      colourMessage = `No colours found in ${source}. Colours are read from #rrggbb codes and GIMP palette rows.`;
+      colourMessage = () => i18n.m.write.empty(source);
       return;
     }
     const newCount = found.filter((rgb) => !studio.inkColours.includes(rgb)).length;
     const addedCount = studio.addInkColours(found);
     if (newCount === 0) {
-      colourMessage = `The ${plural(found.length, 'colour')} in ${source} are already yours.`;
+      colourMessage = () => i18n.m.write.already(found.length, source);
     } else if (addedCount < newCount) {
-      colourMessage = `Added ${addedCount} of ${newCount} new colours from ${source}; you can keep ${MAX_SAVED_INK_COLOURS} at most.`;
+      colourMessage = () => i18n.m.write.limit(addedCount, newCount, source, MAX_SAVED_INK_COLOURS);
     } else {
-      colourMessage = `Added ${plural(addedCount, 'colour')} from ${source}.`;
+      colourMessage = () => i18n.m.write.added(addedCount, source);
     }
   }
 
@@ -93,7 +90,7 @@
     try {
       addFound(parseInkColours(await file.text()), file.name);
     } catch (error) {
-      colourMessage = `Could not read ${file.name}: ${(error as Error).message}`;
+      colourMessage = () => i18n.m.write.failed(file.name, (error as Error).message);
     }
   }
 
@@ -109,7 +106,7 @@
     const isYours = studio.inkColours.includes(rgb);
     return [
       {
-        label: 'Write with this colour',
+        label: i18n.m.colour.write,
         icon: PenLine,
         action: () => {
           studio.choosePenColour(rgb);
@@ -117,20 +114,20 @@
         },
       },
       {
-        label: `Copy ${storedHex(rgb)}`,
+        label: i18n.m.colour.copy(storedHex(rgb)),
         icon: Copy,
         action: () => void copyText(storedHex(rgb)),
       },
       'separator',
       isYours
         ? {
-            label: 'Remove from your colours',
+            label: i18n.m.write.remove,
             icon: Trash2,
             danger: true,
             action: () => studio.removeInkColour(rgb),
           }
         : {
-            label: 'Add to your colours',
+            label: i18n.m.write.add,
             icon: Palette,
             action: () => studio.addInkColours([rgb]),
           },
@@ -142,7 +139,7 @@
     const rgb = parseInt(hex.slice(1), HEX_RADIX) & RGB_MASK;
     studio.addInkColours([rgb]);
     studio.choosePenColour(rgb);
-    colourMessage = '';
+    colourMessage = null;
   }
 
   function shownColour(rgb: number): string {
@@ -184,8 +181,10 @@
       !removes && pen.rgb === rgb && 'ring-2 ring-primary ring-offset-2 ring-offset-base-200',
     ]}
     style:background-color={shownColour(rgb)}
-    title={removes ? `Remove ${storedHex(rgb)}` : storedHex(rgb)}
-    aria-label={removes ? `Remove colour ${storedHex(rgb)}` : `Colour ${storedHex(rgb)}`}
+    title={removes ? i18n.m.write.removeHex(storedHex(rgb)) : storedHex(rgb)}
+    aria-label={removes
+      ? i18n.m.write.removeColour(storedHex(rgb))
+      : i18n.m.write.hex(storedHex(rgb))}
     aria-pressed={removes ? undefined : pen.rgb === rgb}
     onclick={() => (removes ? studio.removeInkColour(rgb) : studio.choosePenColour(rgb))}
     {@attach menu(() => swatchMenu(rgb))}
@@ -200,10 +199,11 @@
   </button>
 {/snippet}
 
-<section class="flex min-h-full flex-col gap-6">
+<section class="flex min-h-full flex-col gap-6 [overflow-wrap:anywhere]">
   {#if studio.tool !== 'pen'}
     <button class="btn btn-primary btn-sm" onclick={() => (studio.tool = 'pen')}>
-      <PenLine size={16} /> Pick up the pen (P)
+      <PenLine size={16} />
+      {i18n.m.write.pick}
     </button>
   {/if}
   {#if previewBrush}
@@ -219,15 +219,17 @@
         />
       </div>
       <figcaption class="muted mt-1">
-        {WRITING_PENS.find((candidate) => candidate.kind === pen.kind)?.label},
-        {pen.widthMm.toFixed(2)} mm, at 100% zoom
+        {i18n.m.write.caption(
+          WRITING_PENS.find((candidate) => candidate.kind === pen.kind)?.label ?? i18n.m.write.pen,
+          i18n.decimal(pen.widthMm, 2),
+        )}
       </figcaption>
     </figure>
   {/if}
 
   <fieldset>
-    <legend class="panel-heading">Pen</legend>
-    <div class="grid grid-cols-2 gap-1.5 @sm:grid-cols-3">
+    <legend class="panel-heading">{i18n.m.write.pen}</legend>
+    <div class="grid grid-cols-2 gap-1.5 @[27rem]:grid-cols-3">
       {#each WRITING_PENS as option, index (option.kind)}
         {@const brush = brushOf(option.kind)}
         <button
@@ -253,7 +255,14 @@
               />
             </span>
           {/if}
-          <span class="flex items-center justify-between">
+          <span
+            class={[
+              'flex justify-between',
+              i18n.locale === 'en'
+                ? 'flex-col items-start @[18rem]:flex-row @[18rem]:items-center'
+                : 'items-center',
+            ]}
+          >
             {option.label}
             <kbd class="kbd muted">{index + 1}</kbd>
           </span>
@@ -265,13 +274,13 @@
   <section aria-labelledby="pen-colour-heading">
     <div class="mb-1 flex items-center gap-1">
       <h3 id="pen-colour-heading" class="panel-heading mb-0 flex-1">
-        {isHighlighter ? 'Highlighter colour' : 'Ink colour'}
+        {isHighlighter ? i18n.m.write.highlighter : i18n.m.write.ink}
       </h3>
       {#if studio.inkColours.length}
         <button
           class={['btn btn-xs btn-square', isEditingColours ? 'btn-primary' : 'btn-ghost']}
-          title={isEditingColours ? 'Done removing colours' : 'Remove some of your colours'}
-          aria-label="Remove some of your colours"
+          title={isEditingColours ? i18n.m.write.done : i18n.m.write.edit}
+          aria-label={i18n.m.write.edit}
           aria-pressed={isEditingColours}
           onclick={() => (isEditingColours = !isEditingColours)}
         >
@@ -280,8 +289,8 @@
       {/if}
       <button
         class="btn btn-ghost btn-xs btn-square"
-        title="Import colours from a file: a theme (TOML or JSON), CSS, a GIMP palette or a list of #rrggbb codes"
-        aria-label="Import colours from a file"
+        title={i18n.m.write.importHint}
+        aria-label={i18n.m.write.import}
         onclick={() => colourImport.click()}
       >
         <FileUp size={14} />
@@ -299,29 +308,33 @@
     </div>
 
     {#if noteSwatches.length}
-      <p class="muted mb-2">In this notebook</p>
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Notebook colours">
+      <p class="muted mb-2">{i18n.m.write.here}</p>
+      <div
+        class="flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label={i18n.m.write.notebook}
+      >
         {#each noteSwatches as rgb (rgb)}
           {@render swatch(rgb, false)}
         {/each}
       </div>
     {/if}
 
-    <p class="muted mb-2 mt-4">Yours</p>
-    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Your colours">
+    <p class="muted mb-2 mt-4">{i18n.m.write.mine}</p>
+    <div class="flex flex-wrap items-center gap-2" role="group" aria-label={i18n.m.write.yours}>
       {#each studio.inkColours as rgb (rgb)}
         {@render swatch(rgb, isEditingColours)}
       {/each}
       {#if !isEditingColours}
         <label
           class="relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-dashed border-[var(--line)]"
-          title="Add a colour"
+          title={i18n.m.write.addColour}
         >
           +
           <input
             type="color"
-            class="absolute inset-0 cursor-pointer opacity-0"
-            aria-label="Add a colour"
+            class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            aria-label={i18n.m.write.addColour}
             value={storedHex(pen.rgb)}
             onchange={(event) => pickColour(event.currentTarget.value)}
           />
@@ -337,47 +350,47 @@
             isEditingColours = false;
           }}
         >
-          Remove all
+          {i18n.m.write.removeAll}
         </button>
         <button class="btn btn-primary btn-sm" onclick={() => (isEditingColours = false)}>
-          Done
+          {i18n.m.write.finish}
         </button>
       </div>
     {:else}
       <select
         class="select select-sm mt-3 w-full"
-        aria-label="Add a colour theme's colours"
+        aria-label={i18n.m.write.theme}
         value=""
         onchange={(event) => {
           addThemeColours(event.currentTarget.value);
           event.currentTarget.value = '';
         }}
       >
-        <option value="" disabled>Add a colour theme's colours…</option>
+        <option value="" disabled>{i18n.m.write.themeOption}</option>
         {#each studio.themes as theme (theme.id)}
           <option value={theme.id}>{theme.name}</option>
         {/each}
       </select>
     {/if}
-    {#if colourMessage}<p class="muted mt-2" role="status">{colourMessage}</p>{/if}
+    {#if colourMessage}<p class="muted mt-2" role="status">{colourMessage()}</p>{/if}
     {#if isRecoloured}
       <p class="muted mt-2">
-        Shown as {shownColour(pen.rgb)} by the colour settings; saved as {storedHex(pen.rgb)}.
+        {i18n.m.write.shown(shownColour(pen.rgb), storedHex(pen.rgb))}
       </p>
     {/if}
   </section>
 
   <fieldset>
-    <legend class="panel-heading">Width</legend>
+    <legend class="panel-heading">{i18n.m.write.width}</legend>
     <div class="flex items-center gap-3">
       <input
         type="range"
-        class="range range-primary range-xs flex-1"
+        class="range range-primary range-xs min-w-0 flex-1"
         min="0"
         max={SLIDER_STEPS}
         step="1"
         value={sliderValue}
-        aria-label="Pen width"
+        aria-label={i18n.m.write.penWidth}
         oninput={(event) =>
           studio.choosePenWidth(widthFromSlider(event.currentTarget.valueAsNumber))}
       />
@@ -389,7 +402,7 @@
           max={MAX_PEN_WIDTH_MM}
           step={WIDTH_STEP_MM}
           value={pen.widthMm}
-          aria-label="Pen width in millimetres"
+          aria-label={i18n.m.write.mm}
           oninput={(event) => {
             if (!/\.\d{3,}/.test(event.currentTarget.value)) return;
             studio.choosePenWidth(event.currentTarget.valueAsNumber);
@@ -404,7 +417,8 @@
       </label>
     </div>
     <p class="muted mt-2.5">
-      <kbd class="kbd">[</kbd> and <kbd class="kbd">]</kbd> change it while you write.
+      {i18n.m.write.shortcut} <kbd class="kbd">[</kbd>
+      {i18n.m.write.and} <kbd class="kbd">]</kbd>
     </p>
   </fieldset>
 
@@ -416,24 +430,25 @@
       onchange={(event) => studio.setFingerWrites(event.currentTarget.checked)}
     />
     <span>
-      Write with fingers too
-      <span class="muted block">Otherwise a finger moves the page and a stylus writes.</span>
+      {i18n.m.write.finger}
+      <span class="muted block">{i18n.m.write.hint}</span>
     </span>
   </label>
 
   <section class="mt-auto space-y-3 border-t border-[var(--line)] pt-4">
     <p class="muted">
       {#if drawnHere}
-        {plural(drawnHere, 'new stroke')} in this notebook. They are kept when you save it as .note.
+        {i18n.m.write.drawn(drawnHere)}
       {:else}
-        New strokes are kept when you save the notebook as .note.
+        {i18n.m.write.saved}
       {/if}
     </p>
     {#if current}
       <AutosaveControls noteKeys={[current.ref.noteKey]} />
     {/if}
     <button class="btn btn-sm w-full" onclick={saveNotebook}>
-      <Save size={16} /> Save notebook…
+      <Save size={16} />
+      {i18n.m.app.saveMenu}
     </button>
   </section>
 </section>

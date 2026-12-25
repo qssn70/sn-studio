@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { Download, Eye, Info, LayoutTemplate, Palette, PenLine, RotateCcw } from '@lucide/svelte';
   import { studio, type SidePanelSection } from '../lib/studio.svelte';
   import ColourPanel from './ColourPanel.svelte';
@@ -10,14 +11,14 @@
   import PanelExpandButton from './PanelExpandButton.svelte';
   import ResizablePanel from './ResizablePanel.svelte';
 
-  const sections: { id: SidePanelSection; label: string; icon: typeof Info }[] = [
-    { id: 'colour', label: 'Colours', icon: Palette },
-    { id: 'pens', label: 'Show and hide', icon: Eye },
-    { id: 'page', label: 'Page', icon: LayoutTemplate },
-    { id: 'write', label: 'Write', icon: PenLine },
-    { id: 'export', label: 'Export', icon: Download },
-    { id: 'info', label: 'Info', icon: Info },
-  ];
+  const sections: { id: SidePanelSection; label: string; icon: typeof Info }[] = $derived([
+    { id: 'colour', label: i18n.m.panels.colour, icon: Palette },
+    { id: 'pens', label: i18n.m.panels.pens, icon: Eye },
+    { id: 'page', label: i18n.m.panels.page, icon: LayoutTemplate },
+    { id: 'write', label: i18n.m.panels.write, icon: PenLine },
+    { id: 'export', label: i18n.m.app.export, icon: Download },
+    { id: 'info', label: i18n.m.panels.info, icon: Info },
+  ]);
   /** Sections whose settings the reset button restores. */
   const VIEW_SETTING_SECTIONS: SidePanelSection[] = ['colour', 'pens', 'page'];
 
@@ -40,8 +41,8 @@
         {#if active && VIEW_SETTING_SECTIONS.includes(active)}
           <button
             class="btn btn-ghost btn-xs btn-square"
-            title="Reset all view settings"
-            aria-label="Reset all view settings"
+            title={i18n.m.panels.reset}
+            aria-label={i18n.m.panels.reset}
             onclick={() => studio.resetSettings()}
           >
             <RotateCcw size={14} />

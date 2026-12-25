@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { Download, Link, Printer, RotateCcw, Unlink } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import type { PrintMode } from '../lib/edit/color';
@@ -8,36 +9,36 @@
   import PanelExpandButton from './PanelExpandButton.svelte';
   import ResizablePanel from './ResizablePanel.svelte';
 
-  const PAPERS: { id: PaperSize; label: string }[] = [
+  const PAPERS: { id: PaperSize; label: string }[] = $derived([
     { id: 'a4', label: 'A4' },
     { id: 'a5', label: 'A5' },
     { id: 'a3', label: 'A3' },
-    { id: 'letter', label: 'US Letter' },
-    { id: 'legal', label: 'US Legal' },
-    { id: 'note', label: 'Same as the page' },
-  ];
-  const ORIENTATIONS: { id: Orientation; label: string }[] = [
-    { id: 'auto', label: 'Auto' },
-    { id: 'portrait', label: 'Portrait' },
-    { id: 'landscape', label: 'Landscape' },
-  ];
-  const SCALINGS: { id: Scaling; label: string; title: string }[] = [
-    { id: 'shrink', label: 'Shrink', title: 'Shrink pages that do not fit; never enlarge' },
-    { id: 'fit', label: 'Fit', title: 'Scale every page to fill the space inside the margins' },
-    { id: 'actual', label: '100%', title: 'Actual size; may cut off at the paper edge' },
-  ];
-  const COLOR_MODES: { id: PrintMode; label: string; title: string }[] = [
-    { id: 'colour', label: 'Colour', title: 'As in the editor' },
-    { id: 'greyscale', label: 'Grey', title: 'Greys of the same lightness' },
-    { id: 'print', label: 'Print', title: 'Greys on white; light ink on dark pages prints dark' },
-    { id: 'black', label: 'Black', title: 'Black ink on white; highlighters light grey' },
-  ];
-  const MARGIN_SIDES: { side: keyof Margins; label: string }[] = [
-    { side: 'top', label: 'Top' },
-    { side: 'bottom', label: 'Bottom' },
-    { side: 'left', label: 'Left' },
-    { side: 'right', label: 'Right' },
-  ];
+    { id: 'letter', label: i18n.m.print.letter },
+    { id: 'legal', label: i18n.m.print.legal },
+    { id: 'note', label: i18n.m.print.note },
+  ]);
+  const ORIENTATIONS: { id: Orientation; label: string }[] = $derived([
+    { id: 'auto', label: i18n.m.colour.auto },
+    { id: 'portrait', label: i18n.m.print.portrait },
+    { id: 'landscape', label: i18n.m.print.landscape },
+  ]);
+  const SCALINGS: { id: Scaling; label: string; title: string }[] = $derived([
+    { id: 'shrink', label: i18n.m.print.shrink, title: i18n.m.print.shrinkHint },
+    { id: 'fit', label: i18n.m.print.fit, title: i18n.m.print.fitHint },
+    { id: 'actual', label: '100%', title: i18n.m.print.actual },
+  ]);
+  const COLOR_MODES: { id: PrintMode; label: string; title: string }[] = $derived([
+    { id: 'colour', label: i18n.m.print.colour, title: i18n.m.print.asEdited },
+    { id: 'greyscale', label: i18n.m.print.grey, title: i18n.m.print.greyscale },
+    { id: 'print', label: i18n.m.app.print, title: i18n.m.print.printHint },
+    { id: 'black', label: i18n.m.print.black, title: i18n.m.print.blackHint },
+  ]);
+  const MARGIN_SIDES: { side: keyof Margins; label: string }[] = $derived([
+    { side: 'top', label: i18n.m.print.top },
+    { side: 'bottom', label: i18n.m.print.bottom },
+    { side: 'left', label: i18n.m.print.left },
+    { side: 'right', label: i18n.m.print.right },
+  ]);
   const MAX_MARGIN = 60;
   /** Long enough for the PDF tab to load and stay printable. */
   const PDF_URL_LIFETIME_MS = 10 * 60_000;
@@ -46,8 +47,8 @@
   let linkMargins = $state(initialMargins.every((margin) => margin === initialMargins[0]));
   let busy = $state(false);
   let progress = $state(0);
-  let stage = $state('');
-  let problems = $state<string[]>([]);
+  let stage = $state<() => string>(() => '');
+  let problems = $state<(() => string)[]>([]);
 
   const pages = $derived(
     studio.pages
@@ -112,7 +113,7 @@
       }
     } catch (error) {
       tab?.close();
-      problems = [`Could not make the PDF: ${(error as Error).message}`];
+      problems = [() => i18n.m.print.failed((error as Error).message)];
     } finally {
       busy = false;
     }
@@ -122,16 +123,16 @@
 <ResizablePanel
   panel="sidePanel"
   side="right"
-  label="Print settings"
+  label={i18n.m.print.settings}
   class="border-l border-[var(--line)] bg-base-200"
 >
   <header class="flex h-10 shrink-0 items-center gap-1 px-3">
-    <h2 class="flex-1 font-semibold">Print</h2>
+    <h2 class="flex-1 font-semibold">{i18n.m.app.print}</h2>
     <PanelExpandButton />
     <button
       class="btn btn-ghost btn-xs btn-square"
-      title="Reset print settings"
-      aria-label="Reset print settings"
+      title={i18n.m.print.reset}
+      aria-label={i18n.m.print.reset}
       onclick={() => studio.resetPrintSettings()}
     >
       <RotateCcw size={14} />
@@ -139,22 +140,22 @@
   </header>
   <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
     <div>
-      <h3 class="panel-heading">Paper</h3>
+      <h3 class="panel-heading">{i18n.m.print.paper}</h3>
       <select
         class="select select-sm w-full"
         bind:value={studio.print.paper}
-        aria-label="Paper size"
+        aria-label={i18n.m.print.size}
       >
         {#each PAPERS as option (option.id)}
           <option value={option.id}>{option.label}</option>
         {/each}
       </select>
       {#if studio.print.paper !== 'note'}
-        <div class="join mt-2 w-full" role="radiogroup" aria-label="Orientation">
+        <div class="join mt-2 w-full" role="radiogroup" aria-label={i18n.m.print.orientation}>
           {#each ORIENTATIONS as option (option.id)}
             <input
               type="radio"
-              class="btn btn-xs join-item flex-1"
+              class="btn btn-xs join-item flex-auto whitespace-nowrap px-1"
               name="orientation"
               aria-label={option.label}
               value={option.id}
@@ -162,11 +163,11 @@
             />
           {/each}
         </div>
-        <div class="join mt-2 w-full" role="radiogroup" aria-label="Scale">
+        <div class="join mt-2 w-full" role="radiogroup" aria-label={i18n.m.print.scale}>
           {#each SCALINGS as option (option.id)}
             <input
               type="radio"
-              class="btn btn-xs join-item flex-1"
+              class="btn btn-xs join-item flex-auto whitespace-nowrap px-1"
               name="scaling"
               aria-label={option.label}
               title={option.title}
@@ -180,11 +181,11 @@
 
     <div>
       <div class="mb-2 flex items-center">
-        <h3 class="panel-heading mb-0 flex-1">Margins (mm)</h3>
+        <h3 class="panel-heading mb-0 flex-1">{i18n.m.print.margins}</h3>
         <button
           class={['btn btn-xs btn-square', linkMargins ? 'btn-primary' : 'btn-ghost']}
-          title={linkMargins ? 'Same on all sides' : 'Each side separately'}
-          aria-label="Same margin on all sides"
+          title={linkMargins ? i18n.m.print.same : i18n.m.print.separate}
+          aria-label={i18n.m.print.link}
           aria-pressed={linkMargins}
           onclick={() => (linkMargins = !linkMargins)}
         >
@@ -198,7 +199,7 @@
           min="0"
           max={MAX_MARGIN}
           step="1"
-          aria-label="Margin"
+          aria-label={i18n.m.print.margin}
           value={studio.print.margins.top}
           onchange={(event) => setMargin('top', event.currentTarget.valueAsNumber)}
         />
@@ -206,7 +207,7 @@
         <div class="grid grid-cols-2 gap-2">
           {#each MARGIN_SIDES as { side, label } (side)}
             <label class="flex items-center gap-2">
-              <span class="w-11">{label}</span>
+              <span class="min-w-fit">{label}</span>
               <input
                 type="number"
                 class="input input-sm min-w-0 flex-1"
@@ -223,12 +224,12 @@
     </div>
 
     <div>
-      <h3 class="panel-heading">Colours</h3>
-      <div class="join w-full" role="radiogroup" aria-label="Colours">
+      <h3 class="panel-heading">{i18n.m.panels.colour}</h3>
+      <div class="join w-full" role="radiogroup" aria-label={i18n.m.panels.colour}>
         {#each COLOR_MODES as option (option.id)}
           <input
             type="radio"
-            class="btn btn-xs join-item flex-1"
+            class="btn btn-xs join-item flex-auto whitespace-nowrap px-1"
             name="print-colours"
             aria-label={option.label}
             title={option.title}
@@ -240,18 +241,18 @@
     </div>
 
     <div class="space-y-1">
-      <h3 class="panel-heading">Include</h3>
+      <h3 class="panel-heading">{i18n.m.print.include}</h3>
       <label class="flex cursor-pointer items-center gap-2">
         <input
           type="checkbox"
           class="toggle toggle-sm toggle-primary"
           bind:checked={studio.print.trim}
         />
-        Trim to the writing
+        {i18n.m.print.trim}
       </label>
       <label
         class={['flex cursor-pointer items-center gap-2', !keepsPageColor && 'opacity-50']}
-        title={keepsPageColor ? undefined : 'This colour mode prints on white'}
+        title={keepsPageColor ? undefined : i18n.m.print.white}
       >
         <input
           type="checkbox"
@@ -259,7 +260,7 @@
           bind:checked={studio.print.pageColor}
           disabled={!keepsPageColor}
         />
-        Page colour
+        {i18n.m.filter.pageColour}
       </label>
       <label class="flex cursor-pointer items-center gap-2">
         <input
@@ -267,7 +268,7 @@
           class="toggle toggle-sm toggle-primary"
           bind:checked={studio.print.template}
         />
-        Template
+        {i18n.m.colour.grid}
       </label>
       <label class="flex cursor-pointer items-center gap-2">
         <input
@@ -275,23 +276,25 @@
           class="toggle toggle-sm toggle-primary"
           bind:checked={studio.print.pageNumbers}
         />
-        Page numbers
+        {i18n.m.print.numbers}
       </label>
     </div>
 
     <div>
-      <h3 class="panel-heading">Ink weight</h3>
+      <h3 class="panel-heading">{i18n.m.print.weight}</h3>
       <div class="flex items-center gap-2">
         <input
           type="range"
-          class="range range-xs range-primary flex-1"
+          class="range range-xs range-primary min-w-0 flex-1"
           min="0.5"
           max="3"
           step="0.05"
           bind:value={studio.print.inkScale}
-          aria-label="Ink weight"
+          aria-label={i18n.m.print.weight}
         />
-        <span class="w-10 text-right tabular-nums">×{studio.print.inkScale.toFixed(2)}</span>
+        <span class="shrink-0 text-right tabular-nums"
+          >×{i18n.decimal(studio.print.inkScale, 2)}</span
+        >
       </div>
     </div>
   </div>
@@ -299,35 +302,37 @@
   <div class="space-y-2 border-t border-[var(--line)] p-3">
     {#if busy}
       <progress class="progress progress-primary w-full" value={progress} max="1"></progress>
-      <p class="muted">{stage}</p>
+      <p class="muted">{stage()}</p>
     {/if}
     {#if problems.length}
       <details open={problems.length < 3}>
         <summary class="text-warning cursor-pointer">
-          {problems.length} problem{problems.length === 1 ? '' : 's'}
+          {i18n.m.messages.problems(problems.length)}
         </summary>
-        <ul class="mt-1 max-h-32 list-disc overflow-y-auto pl-4">
+        <ul class="mt-1 max-h-32 [overflow-wrap:anywhere] list-disc overflow-y-auto pl-4">
           {#each problems as problem, index (index)}
-            <li>{problem}</li>
+            <li>{problem()}</li>
           {/each}
         </ul>
       </details>
     {/if}
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       <button
-        class="btn btn-primary btn-sm flex-1"
+        class="btn btn-primary btn-sm flex-auto whitespace-nowrap px-2"
         onclick={() => run('save')}
         disabled={busy || pages.length === 0}
       >
-        <Download size={16} /> Save PDF
+        <Download size={16} />
+        {i18n.m.print.save}
       </button>
       <button
-        class="btn btn-sm flex-1"
-        title="Open the PDF in a new tab to print it"
+        class="btn btn-sm flex-auto whitespace-nowrap px-2"
+        title={i18n.m.print.open}
         onclick={() => run('open')}
         disabled={busy || pages.length === 0}
       >
-        <Printer size={16} /> Print
+        <Printer size={16} />
+        {i18n.m.app.print}
       </button>
     </div>
   </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { autosave, AUTOSAVE_INTERVALS_MINUTES } from '../lib/autosave.svelte';
   import { studio } from '../lib/studio.svelte';
 
@@ -9,12 +10,7 @@
   let startError = $state('');
 
   function clockTime(ms: number): string {
-    return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-
-  /** Where the autosaved copy goes, as the status line names it: "to x.note" or "in this browser". */
-  function placeOf(file: FileSystemFileHandle | null): string {
-    return file ? `to ${file.name}` : 'in this browser';
+    return new Date(ms).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
   }
 
   async function toggle(noteKey: string, checkbox: HTMLInputElement) {
@@ -27,7 +23,7 @@
     try {
       await autosave.enable(noteKey);
     } catch (error) {
-      startError = `Could not open the save dialog: ${(error as Error).message}`;
+      startError = (error as Error).message;
     } finally {
       starting = null;
       // Closing the dialog leaves autosave off; the switch shows that again.
@@ -38,9 +34,7 @@
 
 {#if !autosave.isAvailable}
   <p class="muted">
-    Autosave needs either a Chromium browser, which lets a page write to the same file again, or
-    storage for pages (IndexedDB), which this browser does not offer here. Save the notebook with
-    Download.
+    {i18n.m.autosave.unavailable}
   </p>
 {:else}
   <ul class="space-y-3">
@@ -58,40 +52,40 @@
               onchange={(event) => toggle(noteKey, event.currentTarget)}
             />
             <span class="min-w-0">
-              Autosave <span class="break-all font-medium">{open.fileName}</span>
+              {i18n.m.autosave.title} <span class="break-all font-medium">{open.fileName}</span>
               <span class="muted block">
                 {#if !open.note.format.canSave}
-                  Off: notebooks from a newer StarNote cannot be saved as .note yet.
+                  {i18n.m.autosave.newer}
                 {:else if !entry && autosave.writesFiles}
-                  Off. Turning it on asks once where to save, then saves there while you work.
+                  {i18n.m.autosave.off}
                 {:else if !entry}
-                  Off. Turning it on keeps a copy with your edits in this browser while you work;
-                  the start page offers it again. This browser cannot write to a file again by
-                  itself, so download the notebook to have a file.
+                  {i18n.m.autosave.browser}
                 {:else if entry.isSaving}
-                  Saving {placeOf(entry.file)}…
+                  {i18n.m.autosave.saving(entry.file?.name)}
                 {:else if entry.error}
-                  <span class="text-error">Not saved {placeOf(entry.file)}: {entry.error}</span>
+                  <span class="text-error"
+                    >{i18n.m.autosave.failed(entry.error, entry.file?.name)}</span
+                  >
                 {:else if entry.savedAt !== null}
-                  Saved {placeOf(entry.file)} at {clockTime(entry.savedAt)}.
+                  {i18n.m.autosave.saved(clockTime(entry.savedAt), entry.file?.name)}
                   {autosave.isBehind(noteKey)
-                    ? `Newer changes follow within ${entry.intervalMinutes} min.`
-                    : 'Up to date.'}
+                    ? i18n.m.autosave.pending(entry.intervalMinutes)
+                    : i18n.m.autosave.current}
                 {/if}
               </span>
             </span>
           </label>
           {#if entry}
-            <div class="mt-2 flex items-center gap-2 pl-11">
+            <div class="mt-2 flex flex-wrap items-center gap-2 pl-11">
               <select
                 class="select select-sm w-auto"
-                aria-label={`How often to autosave ${open.fileName}`}
+                aria-label={i18n.m.autosave.frequency(open.fileName)}
                 value={String(entry.intervalMinutes)}
                 onchange={(event) =>
                   autosave.setInterval(noteKey, Number(event.currentTarget.value))}
               >
                 {#each AUTOSAVE_INTERVALS_MINUTES as minutes (minutes)}
-                  <option value={String(minutes)}>Every {minutes} min</option>
+                  <option value={String(minutes)}>{i18n.m.autosave.interval(minutes)}</option>
                 {/each}
               </select>
               <button
@@ -99,17 +93,17 @@
                 disabled={entry.isSaving}
                 onclick={() => autosave.save(noteKey)}
               >
-                Save now
+                {i18n.m.autosave.now}
               </button>
             </div>
             {#if entry.problems.length}
               <details class="mt-1 pl-11">
                 <summary class="cursor-pointer text-warning">
-                  {entry.problems.length} thing{entry.problems.length === 1 ? '' : 's'} not saved
+                  {i18n.m.autosave.problems(entry.problems.length)}
                 </summary>
                 <ul class="mt-1 list-disc pl-5">
                   {#each entry.problems as problem, index (index)}
-                    <li>{problem}</li>
+                    <li>{problem()}</li>
                   {/each}
                 </ul>
               </details>
@@ -119,5 +113,5 @@
       {/if}
     {/each}
   </ul>
-  {#if startError}<p class="mt-1 text-error">{startError}</p>{/if}
+  {#if startError}<p class="mt-1 text-error">{i18n.m.errors.dialog(startError)}</p>{/if}
 {/if}

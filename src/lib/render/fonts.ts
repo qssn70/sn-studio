@@ -4,6 +4,7 @@
  * `.ttf` or `.otf` files in the browser; those are parsed for their vertical metrics and
  * registered as CSS `FontFace`s and PDF fonts.
  */
+import { i18n } from '../i18n.svelte';
 
 /**
  * Vertical metrics in ems, as Android lays out a line: `ascent` and `descent` set the line height;
@@ -79,7 +80,10 @@ export function fontStem(face: string): string {
 }
 
 export function normaliseFontKey(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 /**
@@ -98,11 +102,11 @@ interface SfntTable {
 }
 
 function readSfntTables(view: DataView): Map<string, SfntTable> {
-  if (view.byteLength < 12) throw new Error('the file is too small to be a font');
+  if (view.byteLength < 12) throw new Error(i18n.m.errors.fontTooSmall);
   const version = view.getUint32(0);
-  if (!VALID_SFNT_VERSIONS.has(version)) throw new Error('not a .ttf or .otf font file');
+  if (!VALID_SFNT_VERSIONS.has(version)) throw new Error(i18n.m.errors.invalidFontType);
   const tableCount = view.getUint16(4);
-  if (12 + tableCount * 16 > view.byteLength) throw new Error('truncated font table directory');
+  if (12 + tableCount * 16 > view.byteLength) throw new Error(i18n.m.errors.truncatedFontDirectory);
   const tables = new Map<string, SfntTable>();
   for (let index = 0; index < tableCount; index++) {
     const record = 12 + index * 16;
@@ -193,10 +197,10 @@ export function parseFontFile(bytes: Uint8Array): ParsedFontFile {
   const head = tables.get('head');
   const hhea = tables.get('hhea');
   if (!head || head.length < 54 || !hhea || hhea.length < 36) {
-    throw new Error('font is missing required head or hhea metrics');
+    throw new Error(i18n.m.errors.missingFontMetrics);
   }
   const unitsPerEm = view.getUint16(head.offset + 18);
-  if (unitsPerEm === 0) throw new Error('font has invalid unitsPerEm');
+  if (unitsPerEm === 0) throw new Error(i18n.m.errors.invalidUnitsPerEm);
   const yMin = view.getInt16(head.offset + 38);
   const yMax = view.getInt16(head.offset + 42);
   const hheaAscent = view.getInt16(hhea.offset + 4);

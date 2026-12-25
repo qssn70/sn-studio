@@ -9,6 +9,7 @@
  * `RASTER_DPI` so those characters still print, and a PDF page that cannot be copied (an encrypted
  * PDF), which is drawn with pdf.js at `PDF_FALLBACK_DPI`.
  */
+import { i18n } from '../i18n.svelte';
 import {
   PDFDocument,
   PDFName,
@@ -297,7 +298,7 @@ function quarterTurns(angle: number): number {
 async function embedPdfPages(
   document: PDFDocument,
   pages: PdfPage[],
-  onProblem?: (problem: string) => void,
+  onProblem?: (problem: string, message: () => string) => void,
 ): Promise<Map<string, EmbeddedPdfPage>> {
   const sources = new Map<
     string,
@@ -317,7 +318,7 @@ async function embedPdfPages(
   const embedded = new Map<string, EmbeddedPdfPage>();
   for (const { note, noteKey, path, ops } of sources.values()) {
     const bytes = note.files.get(path);
-    if (!bytes) throw new Error(`PDF ${path} is missing from ${note.title}`);
+    if (!bytes) throw new Error(i18n.m.errors.missingPdf(path, note.title));
     const keyOf = (op: PdfPageOp) => `${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`;
     try {
       const sourceDocument = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -337,9 +338,10 @@ async function embedPdfPages(
         embedded.set(keyOf(op), { kind: 'vector', page: copies[index], rotation });
       });
     } catch (error) {
-      onProblem?.(
-        `${note.title}: ${path} could not be copied (${(error as Error).message}); its pages are images at ${PDF_FALLBACK_DPI} dpi`,
-      );
+      const title = note.title;
+      const reason = (error as Error).message;
+      const message = () => i18n.m.errors.pdfFallback(title, path, reason, PDF_FALLBACK_DPI);
+      onProblem?.(message(), message);
       const pictures = picturesFor(noteKey);
       for (const op of ops) {
         const unitsWide = op.rect.right - op.rect.left;
@@ -477,7 +479,7 @@ export async function scenesToPdf(
   hooks: {
     onProgress?: (fraction: number) => void;
     /** A problem that did not stop the export, such as a PDF page drawn as an image. */
-    onProblem?: (problem: string) => void;
+    onProblem?: (problem: string, message: () => string) => void;
   } = {},
 ): Promise<Uint8Array> {
   const document = await PDFDocument.create();
@@ -553,7 +555,7 @@ export async function scenesToPdf(
       const key = `${noteKey}/${path}`;
       if (!embedded.has(key)) {
         const bytes = note.files.get(path);
-        if (!bytes) throw new Error(`picture ${path} is missing from ${note.title}`);
+        if (!bytes) throw new Error(i18n.m.errors.missingPicture(path, note.title));
         embedded.set(key, embedPicture(document, bytes));
       }
       return embedded.get(key)!;

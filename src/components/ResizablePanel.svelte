@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import type { Snippet } from 'svelte';
   import { studio } from '../lib/studio.svelte';
   import type { PanelName } from '../lib/layout';
@@ -65,10 +66,10 @@
   <div
     role="separator"
     aria-orientation="vertical"
-    aria-label={`${label} width`}
+    aria-label={i18n.m.panels.width(label)}
     aria-valuenow={width}
     tabindex="0"
-    title="Drag to resize, double-click to reset"
+    title={i18n.m.panels.resize}
     class={[
       'group absolute inset-y-0 z-10 w-3 cursor-col-resize touch-none outline-none',
       side === 'left' ? '-right-1.5' : '-left-1.5',

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { MIN_VIEW_WIDTH } from '../lib/layout';
+  import { i18n } from '../lib/i18n.svelte';
   import {
     ChevronDown,
     ChevronLeft,
@@ -269,16 +271,17 @@
   let scrollTarget: Offset | null = null;
   let scrollFrame = 0;
 
-  const tools: { id: Exclude<Tool, 'select'>; label: string; key: string; icon: typeof Hand }[] = [
-    { id: 'pan', label: 'Move', key: 'V', icon: Hand },
-    { id: 'pen', label: 'Write', key: 'P', icon: PenLine },
-    { id: 'erase', label: 'Erase a stroke', key: 'E', icon: Eraser },
-  ];
-  const SELECT_MODES: { id: SelectMode; label: string; icon: typeof MousePointer2 }[] = [
-    { id: 'click', label: 'Click to select', icon: MousePointer2 },
-    { id: 'lasso', label: 'Freeform lasso', icon: Lasso },
-    { id: 'rectangle', label: 'Rectangle select', icon: SquareDashed },
-  ];
+  const tools: { id: Exclude<Tool, 'select'>; label: string; key: string; icon: typeof Hand }[] =
+    $derived([
+      { id: 'pan', label: i18n.m.pageView.move, key: 'V', icon: Hand },
+      { id: 'pen', label: i18n.m.panels.write, key: 'P', icon: PenLine },
+      { id: 'erase', label: i18n.m.pageView.erase, key: 'E', icon: Eraser },
+    ]);
+  const SELECT_MODES: { id: SelectMode; label: string; icon: typeof MousePointer2 }[] = $derived([
+    { id: 'click', label: i18n.m.pageView.click, icon: MousePointer2 },
+    { id: 'lasso', label: i18n.m.pageView.lasso, icon: Lasso },
+    { id: 'rectangle', label: i18n.m.pageView.rectangle, icon: SquareDashed },
+  ]);
   const activeSelectMode = $derived(
     SELECT_MODES.find((mode) => mode.id === studio.selectMode) ?? SELECT_MODES[0],
   );
@@ -770,7 +773,9 @@
         delete progress[key];
         preparing.hasFailed = true;
         slotsRevision++;
-        studio.report('error', `Could not draw ${studio.pageLabel(ref)}: ${error.message}`);
+        studio.report('error', () =>
+          i18n.m.pageView.drawFailed(studio.pageLabel(ref), error.message),
+        );
       });
   }
 
@@ -793,9 +798,10 @@
     const open = studio.note(slot.ref.noteKey);
     const fileName = open?.fileName ?? '';
     for (const path of result.missingPictures) {
-      studio.report('error', `${fileName}: picture ${path} is missing from the note.`);
+      studio.report('error', () => i18n.m.pageView.picture(fileName, path));
     }
-    for (const problem of pdfProblems) studio.report('error', `${fileName}: ${problem}`);
+    for (const problem of pdfProblems)
+      studio.report('error', () => i18n.m.pageView.pdf(fileName, problem));
     slotsRevision++;
     if (!studio.continuousScroll && key === currentPageKey) showSingle(key, settings);
     requestPaint();
@@ -1476,12 +1482,12 @@
     if (studio.selection.size) {
       entries.push(
         {
-          label: `Remove ${studio.selection.size} selected`,
+          label: i18n.m.pageView.remove(studio.selection.size),
           icon: Trash2,
           danger: true,
           action: removeSelection,
         },
-        { label: 'Clear selection', icon: X, action: () => (studio.selection = new Set()) },
+        { label: i18n.m.pageView.clear, icon: X, action: () => (studio.selection = new Set()) },
         'separator',
       );
     }
@@ -1490,58 +1496,58 @@
       const isWritingPen = WRITING_PENS.some((pen) => pen.kind === object.kind);
       entries.push(
         {
-          label: 'Erase this',
+          label: i18n.m.pageView.eraseThis,
           icon: Eraser,
           action: () => studio.remove(ref.noteKey, [object]),
         },
         {
-          label: 'Write with this pen',
+          label: i18n.m.pageView.write,
           icon: Pipette,
           disabled: !isWritingPen,
           action: () => writeLike(object.kind, object.argb, widthMm(object)),
         },
         {
-          label: 'Hide everything like this',
+          label: i18n.m.pageView.hide,
           icon: EyeOff,
           action: () => hideLike(groupKey(object)),
         },
-        { label: `Copy colour ${hex}`, icon: Copy, action: () => void copyText(hex) },
+        { label: i18n.m.pageView.copyColour(hex), icon: Copy, action: () => void copyText(hex) },
         'separator',
       );
     }
     const position = studio.currentPage;
     entries.push(
       {
-        label: 'Undo',
+        label: i18n.m.app.undo,
         icon: Undo2,
         shortcut: 'Ctrl+Z',
         disabled: !studio.canUndo,
         action: () => studio.undo(),
       },
       {
-        label: 'Redo',
+        label: i18n.m.app.redo,
         icon: Redo2,
         shortcut: 'Ctrl+Shift+Z',
         disabled: !studio.canRedo,
         action: () => studio.redo(),
       },
       'separator',
-      { label: 'Fit page', icon: Maximize, action: fit },
-      { label: 'Fit width', icon: MoveHorizontal, action: fitWidth },
+      { label: i18n.m.pageView.fit, icon: Maximize, action: fit },
+      { label: i18n.m.pageView.width, icon: MoveHorizontal, action: fitWidth },
       {
-        label: 'Actual size (100%)',
+        label: i18n.m.pageView.actual,
         icon: Scan,
         action: () => zoomAt(CSS_PIXELS_PER_PAGE_UNIT / zoom, size.width / 2, size.height / 2),
       },
       {
-        label: 'Previous page',
+        label: i18n.m.pageView.prev,
         icon: ChevronLeft,
         shortcut: '←',
         disabled: position === 0,
         action: () => studio.currentPage--,
       },
       {
-        label: 'Next page',
+        label: i18n.m.pageView.next,
         icon: ChevronRight,
         shortcut: '→',
         disabled: position >= studio.pages.length - 1,
@@ -1549,19 +1555,19 @@
       },
       'separator',
       {
-        label: studio.continuousScroll ? 'Show one page at a time' : 'Scroll pages continuously',
+        label: studio.continuousScroll ? i18n.m.pageView.single : i18n.m.pageView.continuous,
         icon: GalleryVertical,
         action: () => setContinuousScroll(!studio.continuousScroll),
       },
       'separator',
-      { label: 'Copy page as image', icon: Copy, action: () => void copyPageImage(ref) },
+      { label: i18n.m.pageView.copy, icon: Copy, action: () => void copyPageImage(ref) },
       {
-        label: 'Export this page…',
+        label: i18n.m.pageView.export,
         icon: Download,
         action: () => exportOnly(new Set([pageKey(ref)])),
       },
       {
-        label: 'Delete page',
+        label: i18n.m.pageList.delete,
         icon: Trash2,
         danger: true,
         disabled: studio.pages.length === 1,
@@ -1630,7 +1636,7 @@
   );
 </script>
 
-<section class="flex min-w-0 flex-1 flex-col bg-base-300">
+<section class="flex flex-1 flex-col bg-base-300" style:min-width={`${MIN_VIEW_WIDTH}px`}>
   <div
     class="flex flex-wrap items-center gap-1 border-b border-[var(--line)] bg-base-200 px-2 py-1"
   >
@@ -1662,8 +1668,8 @@
             studio.tool === 'select' && 'btn-active btn-primary',
           ]}
           onclick={() => (selectMenuOpen = !selectMenuOpen)}
-          title="Select mode"
-          aria-label="Choose select mode"
+          title={i18n.m.pageView.select}
+          aria-label={i18n.m.pageView.choose}
           aria-haspopup="menu"
           aria-expanded={selectMenuOpen}
         >
@@ -1674,7 +1680,7 @@
         <ul
           class="menu absolute right-0 top-full z-30 mt-1 w-52 rounded-box border border-[var(--line)] bg-base-200 p-1 shadow-lg"
           role="menu"
-          aria-label="Select mode"
+          aria-label={i18n.m.pageView.select}
         >
           {#each SELECT_MODES as mode (mode.id)}
             <li role="none">
@@ -1701,8 +1707,8 @@
         class="btn btn-sm join-item"
         onclick={() => studio.undo()}
         disabled={!studio.canUndo}
-        title="Undo the last erase or stroke (Ctrl+Z)"
-        aria-label="Undo"
+        title={i18n.m.pageView.undoHint}
+        aria-label={i18n.m.app.undo}
       >
         <Undo2 size={18} />
       </button>
@@ -1710,8 +1716,8 @@
         class="btn btn-sm join-item"
         onclick={() => studio.redo()}
         disabled={!studio.canRedo}
-        title="Redo (Ctrl+Shift+Z)"
-        aria-label="Redo"
+        title={i18n.m.pageView.redoHint}
+        aria-label={i18n.m.app.redo}
       >
         <Redo2 size={18} />
       </button>
@@ -1720,17 +1726,18 @@
       <button
         class="btn btn-sm btn-ghost"
         onclick={() => studio.restoreAll()}
-        title="Bring back every erased-by-hand object"
+        title={i18n.m.pageView.restoreHint}
       >
-        <RotateCcw size={18} /> Restore {studio.removedCount}
+        <RotateCcw size={18} />
+        {i18n.m.pageView.restore(studio.removedCount)}
       </button>
     {/if}
     {#if studio.selection.size}
       <button class="btn btn-sm btn-error" onclick={removeSelection}>
-        Remove {studio.selection.size} selected
+        {i18n.m.pageView.remove(studio.selection.size)}
       </button>
       <button class="btn btn-sm btn-ghost" onclick={() => (studio.selection = new Set())}
-        >Cancel</button
+        >{i18n.m.app.cancel}</button
       >
     {/if}
     <div class="flex-1"></div>
@@ -1742,46 +1749,46 @@
         class="badge badge-warning"
         title={failures.map((failure) => `${failure.uuid}: ${failure.message}`).join('\n')}
       >
-        {failures.length} object{failures.length === 1 ? '' : 's'} not drawn
+        {i18n.m.pageView.notDrawn(failures.length)}
       </span>
     {/if}
     <button
       class="btn btn-sm btn-ghost btn-square"
-      aria-label="Zoom out"
+      aria-label={i18n.m.pageView.out}
       onclick={() => zoomAt(1 / ZOOM_STEP, size.width / 2, size.height / 2)}
     >
       <ZoomOut size={18} />
     </button>
-    <span class="w-12 text-center tabular-nums"
+    <span class="min-w-12 text-center tabular-nums"
       >{Math.round((zoom / CSS_PIXELS_PER_PAGE_UNIT) * 100)}%</span
     >
     <button
       class="btn btn-sm btn-ghost btn-square"
-      aria-label="Zoom in"
+      aria-label={i18n.m.pageView.in}
       onclick={() => zoomAt(ZOOM_STEP, size.width / 2, size.height / 2)}
     >
       <ZoomIn size={18} />
     </button>
     <button
       class="btn btn-sm btn-ghost btn-square"
-      aria-label="Fit page"
-      title="Fit page"
+      aria-label={i18n.m.pageView.fit}
+      title={i18n.m.pageView.fit}
       onclick={fit}
     >
       <Maximize size={18} />
     </button>
     <button
       class="btn btn-sm btn-ghost btn-square"
-      aria-label="Fit width"
-      title="Fit width"
+      aria-label={i18n.m.pageView.width}
+      title={i18n.m.pageView.width}
       onclick={fitWidth}
     >
       <MoveHorizontal size={18} />
     </button>
     <button
       class={['btn btn-sm btn-ghost btn-square', studio.continuousScroll && 'btn-active']}
-      aria-label="Scroll pages continuously"
-      title="Scroll pages continuously"
+      aria-label={i18n.m.pageView.continuous}
+      title={i18n.m.pageView.continuous}
       aria-pressed={studio.continuousScroll}
       onclick={() => setContinuousScroll(!studio.continuousScroll)}
     >
@@ -1790,7 +1797,7 @@
     <div class="join">
       <button
         class="btn btn-sm join-item"
-        aria-label="Previous page"
+        aria-label={i18n.m.pageView.prev}
         disabled={studio.currentPage === 0}
         onclick={() => studio.currentPage--}
       >
@@ -1801,7 +1808,7 @@
       </span>
       <button
         class="btn btn-sm join-item"
-        aria-label="Next page"
+        aria-label={i18n.m.pageView.next}
         disabled={studio.currentPage >= studio.pages.length - 1}
         onclick={() => studio.currentPage++}
       >
@@ -1829,7 +1836,7 @@
     {#if singleLoading === 'first'}
       <!-- Shown at once: it takes over from the opening screen, and the view is empty meanwhile. -->
       <div class="page-loading grid place-items-center" aria-live="polite">
-        <StarSpinner label={`Loading page ${studio.currentPage + 1}`} />
+        <StarSpinner label={i18n.m.pageView.loading(studio.currentPage + 1)} />
       </div>
     {:else if singleLoading === 'turn' && singleBox}
       <div class="page-loading fades-in-when-slow" aria-live="polite">
@@ -1845,7 +1852,7 @@
           style:left={`${singleBox.centreX}px`}
           style:top={`${singleBox.centreY}px`}
         >
-          <StarSpinner label={`Loading page ${studio.currentPage + 1}`} />
+          <StarSpinner label={i18n.m.pageView.loading(studio.currentPage + 1)} />
         </div>
       </div>
     {/if}
@@ -1858,7 +1865,7 @@
             style:left={`${loading.box.centreX}px`}
             style:top={`${loading.box.centreY}px`}
           >
-            <StarSpinner label={`Loading page ${loading.position + 1}`} />
+            <StarSpinner label={i18n.m.pageView.loading(loading.position + 1)} />
           </div>
         {/each}
       </div>

@@ -3,29 +3,49 @@
  * the page list; an open end runs to the last page.
  */
 
-export class PageRangeError extends Error {}
+export type PageRangeErrorCode = 'empty' | 'invalid' | 'outOfRange';
+
+export class PageRangeError extends Error {
+  constructor(
+    readonly code: PageRangeErrorCode,
+    readonly part?: string,
+    readonly pageCount?: number,
+  ) {
+    super(
+      code === 'empty'
+        ? 'Type page numbers, such as 1-3, 6'
+        : code === 'invalid'
+          ? `"${part}" is not a page or a range`
+          : `"${part}" is outside pages 1-${pageCount}`,
+    );
+  }
+}
 
 const PART_PATTERN = /^(\d+)?\s*(?:(-|–)\s*(\d+)?)?$/;
 
 /** Zero-based positions selected by `text`, in ascending order, for a list of `pageCount`. */
 export function parsePageRange(text: string, pageCount: number): number[] {
   const parts = text
-    .split(',')
+    .split(/[,，、]/)
     .map((part) => part.trim())
     .filter(Boolean);
-  if (parts.length === 0) throw new PageRangeError('Type page numbers, such as 1-3, 6');
+  if (parts.length === 0) throw new PageRangeError('empty');
 
   const selected = new Set<number>();
   for (const part of parts) {
-    const match = PART_PATTERN.exec(part);
+    // Keep the original spelling in errors so the user can find it in the input.
+    const normalised = part
+      .replace(/[０-９]/g, (digit) => digit.normalize('NFKC'))
+      .replace(/[～~－—]/g, '-');
+    const match = PART_PATTERN.exec(normalised);
     const isRange = match?.[2] !== undefined;
     if (!match || (!match[1] && !isRange) || (!match[1] && !match[3])) {
-      throw new PageRangeError(`"${part}" is not a page or a range`);
+      throw new PageRangeError('invalid', part);
     }
     const first = match[1] ? Number(match[1]) : 1;
     const last = isRange ? (match[3] ? Number(match[3]) : pageCount) : first;
     if (first < 1 || last > pageCount || first > last) {
-      throw new PageRangeError(`"${part}" is outside pages 1-${pageCount}`);
+      throw new PageRangeError('outOfRange', part, pageCount);
     }
     for (let page = first; page <= last; page++) selected.add(page - 1);
   }

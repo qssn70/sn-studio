@@ -6,6 +6,7 @@
  * the exact paint order. A page imported from a PDF shows that PDF page as a PNG image, rendered
  * beforehand, since SVG cannot hold a PDF.
  */
+import { i18n } from '../i18n.svelte';
 import type { Note } from '../format/note';
 import type { FlatRings } from '../geometry/objects';
 import { rgbHex, type Rgba } from '../edit/color';
@@ -134,12 +135,12 @@ function opElement(op: DrawOp, scene: PageScene, note: Note, pdfPngs: PdfPagePng
     }
     case 'picture': {
       const bytes = note.files.get(op.path);
-      if (!bytes) throw new Error(`picture ${op.path} is missing from ${note.title}`);
+      if (!bytes) throw new Error(i18n.m.errors.missingPicture(op.path, note.title));
       return imageElement(op.rect, bytes);
     }
     case 'pdfPage': {
       const png = pdfPngs.get(pdfPictureKey(op.path, op.pageIndex));
-      if (!png) throw new Error(`PDF page ${op.pageIndex + 1} of ${op.path} was not rendered`);
+      if (!png) throw new Error(i18n.m.errors.pdfPageNotRendered(op.pageIndex + 1, op.path));
       return imageElement(op.rect, png);
     }
     case 'fill':

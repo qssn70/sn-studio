@@ -2,6 +2,7 @@
  * Saving exports: to the downloads folder, or, where the browser offers it (the File System
  * Access API in Chromium browsers), to a place and name chosen in the system's save dialog.
  */
+import { i18n } from './i18n.svelte';
 
 /** What an export will produce, known before it runs so the save dialog can filter for it. */
 export interface FileKind {
@@ -36,7 +37,7 @@ export async function chooseSaveLocation(
   kind: FileKind,
 ): Promise<FileSystemFileHandle | null> {
   const picker = saveFilePicker();
-  if (!picker) throw new Error('this browser cannot ask where to save files');
+  if (!picker) throw new Error(i18n.m.files.unsupported);
   try {
     return await picker({
       suggestedName,
@@ -66,9 +67,7 @@ export async function writeToFile(handle: FileSystemFileHandle, blob: Blob): Pro
  */
 export function askWhereToSaveHint(): string {
   const isFirefox = /\bFirefox\//.test(navigator.userAgent);
-  return isFirefox
-    ? 'Firefox asks where to save it only when "Always ask you where to save files" is on, in Settings, General, Downloads.'
-    : 'The browser asks where to save it only when its download settings say to.';
+  return isFirefox ? i18n.m.files.firefox : i18n.m.files.hint;
 }
 
 /** Save `blob` to the browser's downloads. */

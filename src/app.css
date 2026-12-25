@@ -70,6 +70,10 @@
   --muted-share: 60%;
   --muted: color-mix(in srgb, var(--color-base-content) var(--muted-share), var(--color-base-100));
 }
+:root[lang='zh-CN'] {
+  font-synthesis-weight: auto;
+  font-synthesis-style: none;
+}
 :root[data-theme='latte'] {
   color-scheme: light;
   --muted-share: 90%;

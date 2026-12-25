@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { Bookmark, FileDown, FileUp, Trash2 } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import { download } from '../lib/export';
@@ -7,7 +8,9 @@
   let name = $state('');
   let importInput: HTMLInputElement;
 
-  const names = $derived(Object.keys(studio.presets).sort((a, b) => a.localeCompare(b)));
+  const names = $derived(
+    Object.keys(studio.presets).sort((a, b) => a.localeCompare(b, i18n.locale)),
+  );
 
   function save(event: SubmitEvent) {
     event.preventDefault();
@@ -24,24 +27,32 @@
 
   async function importPresets(file: File | undefined) {
     if (!file) return;
+    let text: string;
     try {
-      studio.importPresets(await file.text());
-      studio.report('info', `Imported presets from ${file.name}.`);
+      text = await file.text();
     } catch (error) {
-      studio.report('error', `Could not import ${file.name}: ${(error as Error).message}`);
+      studio.report('error', () => i18n.m.presets.failed(file.name, (error as Error).message));
+      return;
+    }
+    try {
+      studio.importPresets(text);
+      studio.report('info', () => i18n.m.presets.imported(file.name));
+    } catch {
+      studio.report('error', () => i18n.m.presets.invalid(file.name));
     }
   }
 </script>
 
 <div class="dropdown dropdown-end">
   <button class="btn btn-sm" tabindex="0">
-    <Bookmark size={18} /> Presets
+    <Bookmark size={18} />
+    {i18n.m.presets.title}
   </button>
   <div
     class="dropdown-content z-30 mt-1 w-72 rounded-box border border-[var(--line)] bg-base-100 p-3 shadow-lg"
   >
     <p class="muted mb-2">
-      A preset keeps colour changes, print mode, filters and page settings, to reuse on other notes.
+      {i18n.m.presets.hint}
     </p>
     {#if names.length}
       <ul class="mb-3 space-y-1">
@@ -55,7 +66,7 @@
             </button>
             <button
               class="btn btn-ghost btn-xs btn-square"
-              aria-label={`Delete preset ${preset}`}
+              aria-label={i18n.m.presets.remove(preset)}
               onclick={() => studio.deletePreset(preset)}
             >
               <Trash2 size={14} />
@@ -64,22 +75,26 @@
         {/each}
       </ul>
     {:else}
-      <p class="muted mb-3">No presets yet.</p>
+      <p class="muted mb-3">{i18n.m.presets.empty}</p>
     {/if}
     <form class="join mb-2 w-full" onsubmit={save}>
       <input
         class="input input-sm join-item flex-1"
-        placeholder="Name for current settings"
+        placeholder={i18n.m.presets.name}
         bind:value={name}
       />
-      <button class="btn btn-sm btn-primary join-item" disabled={!name.trim()}>Save</button>
+      <button class="btn btn-sm btn-primary join-item" disabled={!name.trim()}
+        >{i18n.m.presets.save}</button
+      >
     </form>
     <div class="flex gap-1">
       <button class="btn btn-ghost btn-xs" onclick={exportPresets} disabled={!names.length}>
-        <FileDown size={14} /> Export
+        <FileDown size={14} />
+        {i18n.m.app.export}
       </button>
       <button class="btn btn-ghost btn-xs" onclick={() => importInput.click()}>
-        <FileUp size={14} /> Import
+        <FileUp size={14} />
+        {i18n.m.presets.import}
       </button>
       <input
         bind:this={importInput}

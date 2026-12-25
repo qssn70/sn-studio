@@ -2,7 +2,8 @@
  * User-supplied `.ttf`/`.otf` font files, stored in this browser's IndexedDB so notes that name
  * custom font files render in those fonts across sessions without bundling any font files.
  */
-import { APP_SLUG } from './brand';
+import { i18n } from './i18n.svelte';
+import { APP_NAME, APP_SLUG } from './brand';
 import {
   clearUserFonts,
   fontStem,
@@ -33,6 +34,17 @@ export interface UserFontEntry {
   addedAt: number;
 }
 
+function fontEntry({ key, name, fileName, addedAt }: StoredFontRecord): UserFontEntry {
+  return {
+    key,
+    fileName,
+    addedAt,
+    get name() {
+      return name || i18n.m.userFonts.custom;
+    },
+  };
+}
+
 let database: Promise<IDBDatabase> | null = null;
 let faceGeneration = 0;
 
@@ -43,7 +55,7 @@ function openDatabase(): Promise<IDBDatabase> {
       opening.result.createObjectStore(STORE, { keyPath: 'key' });
     };
     opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error ?? new Error('IndexedDB could not be opened'));
+    opening.onerror = () => reject(opening.error ?? new Error(i18n.m.errors.dbOpen));
   });
   return database;
 }
@@ -57,14 +69,14 @@ async function transact<T>(
     const transaction = db.transaction([STORE], mode);
     const request = work(transaction.objectStore(STORE));
     transaction.oncomplete = () => resolve(request ? request.result : undefined);
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB request failed'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB request aborted'));
+    transaction.onerror = () => reject(transaction.error ?? new Error(i18n.m.errors.dbFailed));
+    transaction.onabort = () => reject(transaction.error ?? new Error(i18n.m.errors.dbAborted));
   });
 }
 
 async function activateRecord(record: StoredFontRecord): Promise<void> {
   const parsed = parseFontFile(record.bytes);
-  const cssFamily = `SN Studio User ${record.key} ${++faceGeneration}`;
+  const cssFamily = `${APP_NAME} User ${record.key} ${++faceGeneration}`;
   let face: FontFace | undefined;
   if (typeof FontFace !== 'undefined' && typeof document !== 'undefined') {
     face = new FontFace(cssFamily, record.bytes);
@@ -103,20 +115,17 @@ class UserFonts {
       for (const record of records) {
         try {
           await activateRecord(record);
-          loaded.push({
-            key: record.key,
-            name: record.name,
-            fileName: record.fileName,
-            addedAt: record.addedAt,
-          });
+          loaded.push(fontEntry(record));
         } catch (error) {
-          this.fail(`load saved font ${record.fileName}`, error);
+          studio.report('error', () =>
+            i18n.m.userFonts.loadSaved((error as Error).message, record.fileName),
+          );
         }
       }
       this.entries = loaded.sort((first, second) => first.name.localeCompare(second.name));
       if (loaded.length) this.revision++;
     } catch (error) {
-      this.fail('read saved fonts', error);
+      studio.report('error', () => i18n.m.userFonts.read((error as Error).message));
     }
   }
 
@@ -131,10 +140,10 @@ class UserFonts {
         const buffer = await file.arrayBuffer();
         const bytes = new Uint8Array(buffer);
         const parsed = parseFontFile(bytes);
-        const name =
-          targetName?.trim() || parsed.familyName || fontStem(file.name) || 'Custom font';
-        const key = normaliseFontKey(name);
-        if (!key) throw new Error('could not determine a font name');
+        const name = targetName?.trim() || parsed.familyName || fontStem(file.name);
+        // A translated fallback must never become the font's lookup key.
+        const key = name ? normaliseFontKey(name) : 'customfont';
+        if (!key) throw new Error(i18n.m.userFonts.noName);
         const record: StoredFontRecord = {
           key,
           name,
@@ -148,18 +157,13 @@ class UserFonts {
             store.put(record);
           });
         }
-        const entry: UserFontEntry = {
-          key: record.key,
-          name: record.name,
-          fileName: record.fileName,
-          addedAt: record.addedAt,
-        };
+        const entry = fontEntry(record);
         this.entries = [...this.entries.filter((existing) => existing.key !== key), entry].sort(
           (first, second) => first.name.localeCompare(second.name),
         );
         added.push(entry);
       } catch (error) {
-        this.fail(`load font ${file.name}`, error);
+        studio.report('error', () => i18n.m.userFonts.load((error as Error).message, file.name));
       }
     }
     if (added.length) this.revision++;
@@ -176,7 +180,7 @@ class UserFonts {
         store.delete(key);
       });
     } catch (error) {
-      this.fail('remove the saved font', error);
+      studio.report('error', () => i18n.m.userFonts.remove((error as Error).message));
     }
   }
 
@@ -190,12 +194,8 @@ class UserFonts {
         store.clear();
       });
     } catch (error) {
-      this.fail('clear saved fonts', error);
+      studio.report('error', () => i18n.m.userFonts.clear((error as Error).message));
     }
-  }
-
-  private fail(what: string, error: unknown): void {
-    studio.report('error', `Could not ${what}: ${(error as Error).message}`);
   }
 }
 

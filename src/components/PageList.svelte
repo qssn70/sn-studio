@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import {
     ArrowDown,
     ArrowDownToLine,
@@ -32,10 +33,6 @@
 
   function pageLabel(index: number): string {
     return studio.pageLabel(studio.pages[index]);
-  }
-
-  function plural(count: number, word: string): string {
-    return `${count} ${word}${count === 1 ? '' : 's'}`;
   }
 
   function setAll(included: boolean) {
@@ -82,7 +79,7 @@
   }
 
   function deletePages(keys: ReadonlySet<string>) {
-    if (!studio.deletePages(keys)) studio.report('info', 'At least one page stays in the list.');
+    if (!studio.deletePages(keys)) studio.report('info', () => i18n.m.pageList.atLeastOne);
   }
 
   function pageMenu(ref: PageRef): MenuEntry[] {
@@ -92,46 +89,49 @@
     const position = studio.pages.indexOf(ref);
     const picked = studio.pages.filter((candidate) => keys.has(pageKey(candidate)));
     const allIncluded = picked.every((candidate) => candidate.included);
-    const these = isSingle ? 'this page' : `these ${count} pages`;
     const singleOnly: MenuEntry[] = [
-      { label: 'Show page', icon: Eye, action: () => (studio.currentPage = position) },
+      { label: i18n.m.pageList.show, icon: Eye, action: () => (studio.currentPage = position) },
       {
-        label: 'Move up',
+        label: i18n.m.pageList.up,
         icon: ArrowUp,
         disabled: position === 0,
         action: () => studio.movePage(position, position - 1),
       },
       {
-        label: 'Move down',
+        label: i18n.m.pageList.down,
         icon: ArrowDown,
         disabled: position === studio.pages.length - 1,
         action: () => studio.movePage(position, position + 1),
       },
     ];
     const singleOutputs: MenuEntry[] = [
-      { label: 'Copy as image', icon: Copy, action: () => void copyPageImage(ref) },
-      { label: 'Replay page', icon: Film, action: () => replay(ref) },
+      { label: i18n.m.pageList.copy, icon: Copy, action: () => void copyPageImage(ref) },
+      { label: i18n.m.pageList.replay, icon: Film, action: () => replay(ref) },
     ];
     return [
       ...(isSingle ? singleOnly : []),
-      { label: 'Move to top', icon: ArrowUpToLine, action: () => studio.movePagesTo(keys, 'top') },
       {
-        label: 'Move to bottom',
+        label: i18n.m.pageList.top,
+        icon: ArrowUpToLine,
+        action: () => studio.movePagesTo(keys, 'top'),
+      },
+      {
+        label: i18n.m.pageList.bottom,
         icon: ArrowDownToLine,
         action: () => studio.movePagesTo(keys, 'bottom'),
       },
       'separator',
       {
-        label: allIncluded ? 'Leave out of exports' : 'Include in exports',
+        label: allIncluded ? i18n.m.pageList.exclude : i18n.m.pageList.include,
         icon: allIncluded ? EyeOff : ListChecks,
         action: () => picked.forEach((candidate) => (candidate.included = !allIncluded)),
       },
-      { label: `Export ${these}…`, icon: Download, action: () => exportOnly(keys) },
-      { label: `Print ${these}…`, icon: Printer, action: () => printOnly(keys) },
+      { label: i18n.m.pageList.export(count), icon: Download, action: () => exportOnly(keys) },
+      { label: i18n.m.pageList.print(count), icon: Printer, action: () => printOnly(keys) },
       ...(isSingle ? singleOutputs : []),
       'separator',
       {
-        label: isSingle ? 'Delete page' : `Delete ${count} pages`,
+        label: isSingle ? i18n.m.pageList.delete : i18n.m.pageList.deleteMany(count),
         icon: Trash2,
         shortcut: 'Del',
         danger: true,
@@ -146,26 +146,26 @@
     const deleted = studio.deletedPageCount(noteKey);
     return [
       {
-        label: 'Select its pages',
+        label: i18n.m.pageList.selectBook,
         icon: ListChecks,
         disabled: keys.size === 0,
         action: () => (studio.pageSelection = keys),
       },
       {
-        label: 'Export its pages…',
+        label: i18n.m.pageList.exportBook,
         icon: Download,
         disabled: keys.size === 0,
         action: () => exportOnly(keys),
       },
-      { label: 'Save notebook…', icon: Save, shortcut: 'Ctrl+S', action: saveNotebook },
+      { label: i18n.m.app.saveMenu, icon: Save, shortcut: 'Ctrl+S', action: saveNotebook },
       {
-        label: deleted ? `Restore ${plural(deleted, 'deleted page')}` : 'No deleted pages',
+        label: deleted ? i18n.m.pageList.restore(deleted) : i18n.m.pageList.noDeleted,
         icon: RotateCcw,
         disabled: deleted === 0,
         action: () => studio.restoreDeletedPages(noteKey),
       },
       'separator',
-      { label: `Close ${fileName}`, icon: X, action: () => studio.close(noteKey) },
+      { label: i18n.m.pageList.close(fileName), icon: X, action: () => studio.close(noteKey) },
     ];
   }
 
@@ -181,11 +181,11 @@
 <ResizablePanel
   panel="pageList"
   side="left"
-  label="Pages"
+  label={i18n.m.pageList.pages}
   class="border-r border-[var(--line)] bg-base-200"
 >
   <div class="border-b border-[var(--line)] p-2">
-    <h2 class="panel-heading">Notes</h2>
+    <h2 class="panel-heading">{i18n.m.pageList.notes}</h2>
     <ul class="space-y-1">
       {#each studio.notes as open (open.key)}
         {@const deleted = studio.deletedPageCount(open.key)}
@@ -198,8 +198,8 @@
           {#if deleted}
             <button
               class="btn btn-ghost btn-xs gap-1 px-1"
-              title={`Restore ${plural(deleted, 'deleted page')}`}
-              aria-label={`Restore ${plural(deleted, 'deleted page')} of ${open.fileName}`}
+              title={i18n.m.pageList.restore(deleted)}
+              aria-label={i18n.m.pageList.restoreFrom(deleted, open.fileName)}
               onclick={() => studio.restoreDeletedPages(open.key)}
             >
               <RotateCcw size={12} />
@@ -208,8 +208,8 @@
           {/if}
           <button
             class="btn btn-ghost btn-xs btn-square"
-            aria-label={`Close ${open.fileName}`}
-            title="Close"
+            aria-label={i18n.m.pageList.close(open.fileName)}
+            title={i18n.m.app.close}
             onclick={() => studio.close(open.key)}
           >
             <X size={14} />
@@ -219,26 +219,29 @@
     </ul>
   </div>
   <div class="px-2 pt-2">
-    <span class="muted">{includedCount} of {studio.pages.length} pages exported</span>
+    <span class="muted">{i18n.m.pageList.exportCount(includedCount, studio.pages.length)}</span>
   </div>
   <div class="flex flex-wrap items-center gap-1 px-2 pb-1">
-    <button class="btn btn-ghost btn-xs" onclick={() => setAll(true)}>All</button>
-    <button class="btn btn-ghost btn-xs" onclick={() => setAll(false)}>None</button>
+    <button class="btn btn-ghost btn-xs" onclick={() => setAll(true)}>{i18n.m.pageList.all}</button>
+    <button class="btn btn-ghost btn-xs" onclick={() => setAll(false)}
+      >{i18n.m.pageList.none}</button
+    >
     {#if studio.pageSelection.size > 1}
       <button
         class="btn btn-ghost btn-xs ml-auto gap-1 px-1"
-        title="Clear the picked pages; right-click one of them for what to do with them"
+        title={i18n.m.pageList.clear}
         onclick={() => (studio.pageSelection = new Set())}
       >
-        {studio.pageSelection.size} picked <X size={12} />
+        {i18n.m.pageList.selected(studio.pageSelection.size)}
+        <X size={12} />
       </button>
     {/if}
   </div>
   <!-- Delete removes the picked pages while focus is in the list. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <ol
-    class="min-h-0 flex-1 space-y-3 overflow-y-auto px-2 pb-4"
-    aria-label="Pages"
+    class="@container min-h-0 flex-1 space-y-3 overflow-y-auto px-2 pb-4"
+    aria-label={i18n.m.pageList.pages}
     onkeydown={onListKeydown}
   >
     {#each studio.pages as ref, index (pageKey(ref))}
@@ -280,7 +283,7 @@
         <button
           class="block w-full cursor-pointer"
           onclick={(event) => onPageClick(event, index)}
-          aria-label={`Show ${pageLabel(index)}`}
+          aria-label={i18n.m.pageList.showPage(pageLabel(index))}
           aria-current={index === studio.currentPage ? 'page' : undefined}
           aria-pressed={isPicked}
         >
@@ -291,13 +294,18 @@
             type="checkbox"
             class="checkbox checkbox-xs"
             bind:checked={ref.included}
-            aria-label={`Include ${pageLabel(index)} in exports`}
-            title="Include in exports"
+            aria-label={i18n.m.pageList.includePage(pageLabel(index))}
+            title={i18n.m.pageList.include}
           />
-          <span class="min-w-0 flex-1 truncate" title={pageLabel(index)}>{pageLabel(index)}</span>
+          <span class="min-w-0 flex-1 truncate" title={pageLabel(index)}>
+            <span class="@[11rem]:hidden"
+              >{studio.pageOf(ref)?.page.number ?? ref.pageIndex + 1}</span
+            >
+            <span class="hidden @[11rem]:inline">{pageLabel(index)}</span>
+          </span>
           <button
             class="btn btn-ghost btn-xs btn-square"
-            aria-label="Move up"
+            aria-label={i18n.m.pageList.up}
             disabled={index === 0}
             onclick={() => studio.movePage(index, index - 1)}
           >
@@ -305,7 +313,7 @@
           </button>
           <button
             class="btn btn-ghost btn-xs btn-square"
-            aria-label="Move down"
+            aria-label={i18n.m.pageList.down}
             disabled={index === studio.pages.length - 1}
             onclick={() => studio.movePage(index, index + 1)}
           >

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { i18n } from './lib/i18n.svelte';
   import { onMount, untrack } from 'svelte';
-  import { FileUp, Film, Download, Moon, Redo2, Save, Sun, Undo2 } from '@lucide/svelte';
+  import { FileUp, Languages, Film, Download, Moon, Redo2, Save, Sun, Undo2 } from '@lucide/svelte';
   import { studio, type Workspace } from './lib/studio.svelte';
   import { recent } from './lib/recent.svelte';
   import { userFonts } from './lib/userFonts.svelte';
@@ -23,16 +24,17 @@
 
   type Theme = 'mocha' | 'latte';
   const THEME_STORAGE_KEY = `${APP_SLUG}.theme`;
-  const WORKSPACES: { id: Workspace; label: string }[] = [
-    { id: 'edit', label: 'Edit' },
-    { id: 'print', label: 'Print' },
-  ];
+  const WORKSPACES: { id: Workspace; label: string }[] = $derived([
+    { id: 'edit', label: i18n.m.app.edit },
+    { id: 'print', label: i18n.m.app.print },
+  ]);
 
   let theme = $state<Theme>('mocha');
   let fileInput: HTMLInputElement;
   let dragging = $state(false);
 
   onMount(() => {
+    i18n.syncDocument();
     void recent.load();
     void userFonts.load();
     try {
@@ -70,10 +72,7 @@
     if (fonts.length) {
       const added = await userFonts.addFiles(fonts);
       if (added.length) {
-        studio.report(
-          'info',
-          `Added font${added.length === 1 ? '' : 's'}: ${added.map((font) => font.name).join(', ')}.`,
-        );
+        studio.report('info', () => i18n.m.app.fontsAdded(added.map((font) => font.name)));
       }
     }
     if (notes.length) {
@@ -151,24 +150,23 @@
   const openingLabel = $derived.by(() => {
     const names = studio.openingFileNames;
     if (names.length === 0) return null;
-    return names.length === 1 ? `Opening ${names[0]}` : `Opening ${names.length} notebooks`;
+    return names.length === 1 ? i18n.m.app.opening(names[0]) : i18n.m.app.openingMany(names.length);
   });
 
   /** The menu everywhere without a menu of its own. */
   function appMenu(): MenuEntry[] {
-    const themeName = theme === 'mocha' ? 'light' : 'dark';
     return [
-      { label: 'Open notes…', icon: FileUp, action: () => fileInput.click() },
+      { label: i18n.m.app.openMenu, icon: FileUp, action: () => fileInput.click() },
       'separator',
       {
-        label: 'Undo',
+        label: i18n.m.app.undo,
         icon: Undo2,
         shortcut: 'Ctrl+Z',
         disabled: !studio.canUndo,
         action: () => studio.undo(),
       },
       {
-        label: 'Redo',
+        label: i18n.m.app.redo,
         icon: Redo2,
         shortcut: 'Ctrl+Shift+Z',
         disabled: !studio.canRedo,
@@ -176,16 +174,21 @@
       },
       'separator',
       {
-        label: 'Save notebook…',
+        label: i18n.m.app.saveMenu,
         icon: Save,
         shortcut: 'Ctrl+S',
         disabled: !hasNotes,
         action: saveNotebook,
       },
-      { label: 'Export…', icon: Download, disabled: !hasNotes, action: openExport },
+      { label: i18n.m.app.exportMenu, icon: Download, disabled: !hasNotes, action: openExport },
       'separator',
       {
-        label: `Switch to the ${themeName} theme`,
+        label: i18n.m.app.switchLanguage,
+        icon: Languages,
+        action: () => i18n.toggleLocale(),
+      },
+      {
+        label: theme === 'mocha' ? i18n.m.app.light : i18n.m.app.dark,
         icon: theme === 'mocha' ? Sun : Moon,
         action: toggleTheme,
       },
@@ -222,13 +225,16 @@
 />
 
 <div class="flex h-full flex-col">
-  <header class="flex items-center gap-2 border-b border-[var(--line)] bg-base-200 px-3 py-2">
+  <header
+    class="flex flex-wrap items-center gap-2 max-lg:gap-1 max-lg:[&_.btn-sm:not(.btn-square)]:px-1.5 border-b border-[var(--line)] bg-base-200 px-3 py-2"
+  >
     <Logo {theme} class="h-7 w-7 shrink-0" />
     <h1 class="mr-2 text-base font-semibold">{APP_NAME}</h1>
     {#if hasNotes}
       <!-- Before anything is open, the welcome page has its own button. -->
       <button class="btn btn-sm btn-primary" onclick={() => fileInput.click()}>
-        <FileUp size={18} /> Open notes
+        <FileUp size={18} />
+        {i18n.m.app.open}
       </button>
     {/if}
     <input
@@ -243,7 +249,7 @@
       }}
     />
     {#if hasNotes}
-      <div class="join ml-2" role="tablist" aria-label="Workspace">
+      <div class="join ml-2" role="tablist" aria-label={i18n.m.app.workspace}>
         {#each WORKSPACES as workspace (workspace.id)}
           <button
             role="tab"
@@ -267,24 +273,35 @@
         onclick={() => (studio.isReplayOpen = true)}
         disabled={!studio.current}
       >
-        <Film size={18} /> Replay
+        <Film size={18} />
+        {i18n.m.app.replay}
       </button>
       <button class="btn btn-sm btn-secondary" onclick={openExport}>
-        <Download size={18} /> Export
+        <Download size={18} />
+        {i18n.m.app.export}
       </button>
     {/if}
     <button
+      class="btn btn-sm btn-ghost"
+      title={i18n.m.app.switchLanguage}
+      aria-label={i18n.m.app.switchLanguage}
+      onclick={() => i18n.toggleLocale()}
+    >
+      <Languages size={18} />
+      {i18n.m.app.language}
+    </button>
+    <button
       class="btn btn-sm btn-ghost btn-square"
       onclick={toggleTheme}
-      aria-label={theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
-      title={theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
+      aria-label={theme === 'mocha' ? i18n.m.app.light : i18n.m.app.dark}
+      title={theme === 'mocha' ? i18n.m.app.light : i18n.m.app.dark}
     >
       {#if theme === 'mocha'}<Sun size={18} />{:else}<Moon size={18} />{/if}
     </button>
   </header>
 
   {#if hasNotes}
-    <main class="flex min-h-0 flex-1">
+    <main class="flex min-h-0 flex-1 overflow-x-auto">
       <PageList />
       {#if studio.workspace === 'edit'}
         <PageView />
@@ -302,7 +319,7 @@
     <div
       class="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-base-300/70 text-lg font-semibold"
     >
-      Drop .note files to open them
+      {i18n.m.app.drop}
     </div>
   {/if}
 

@@ -5,6 +5,7 @@
  */
 /* eslint-disable svelte/prefer-svelte-reactivity --
    removal sets are immutable values: each change builds a new Set and replaces it in $state.raw. */
+import { i18n } from './i18n.svelte';
 import {
   FormatError,
   ObjectKind,
@@ -171,7 +172,7 @@ export class Studio {
   isReplayOpen = $state(false);
   /** Pages picked in the page list (`pageKey`s), which its menu acts on. */
   pageSelection = $state.raw<ReadonlySet<string>>(new Set());
-  messages = $state<{ kind: 'error' | 'info'; text: string }[]>([]);
+  messages = $state<{ kind: 'error' | 'info'; text: () => string }[]>([]);
   presets = $state<Record<string, ViewSettings>>(readStoredPresets());
   workspace = $state<Workspace>('edit');
   print = $state<PrintSettings>(normalisePrintSettings(readStored(PRINT_STORAGE_KEY)));
@@ -231,7 +232,9 @@ export class Studio {
   pageLabel(ref: PageRef): string {
     const found = this.pageOf(ref);
     const number = found?.page.number ?? ref.pageIndex + 1;
-    return this.notes.length > 1 ? `${found?.open.fileName ?? ''} · p${number}` : `Page ${number}`;
+    return this.notes.length > 1
+      ? i18n.m.messages.bookPage(found?.open.fileName ?? '', number)
+      : i18n.m.messages.page(number);
   }
 
   pageOf(ref: PageRef): { open: OpenNote; page: Page } | null {
@@ -251,7 +254,7 @@ export class Studio {
     return this.removed[noteKey] ?? new Set();
   }
 
-  report(kind: 'error' | 'info', text: string): void {
+  report(kind: 'error' | 'info', text: () => string): void {
     this.messages = [...this.messages, { kind, text }];
   }
 
@@ -267,12 +270,14 @@ export class Studio {
         const source = new Uint8Array(await file.arrayBuffer());
         const note = readUnpackedNote(await unpackNoteInWorker(file));
         if (note.format.changed.length) {
-          const saving = note.format.canSave
-            ? ''
-            : ' Saving it back to .note is turned off so the notebook is not damaged.';
-          this.report(
-            'info',
-            `${file.name} was saved by a StarNote newer than ${KNOWN_APP_VERSION} (new: ${describeChanges(note.format)}). It is shown as well as possible; see Info for details.${saving}`,
+          const { format } = note;
+          this.report('info', () =>
+            i18n.m.messages.newer(
+              file.name,
+              KNOWN_APP_VERSION,
+              describeChanges(format),
+              format.canSave,
+            ),
           );
         }
         const key = `note${nextNoteNumber++}`;
@@ -285,11 +290,11 @@ export class Studio {
         );
         if (this.notes.length === 1) this.currentPage = firstNewPage;
       } catch (error) {
-        const reason =
+        const reason = () =>
           error instanceof FormatError
-            ? `it does not match the known .note layout (${error.message})`
+            ? i18n.m.messages.format(error.message)
             : (error as Error).message;
-        this.report('error', `Could not open ${file.name}: ${reason}`);
+        this.report('error', () => i18n.m.messages.open(file.name, reason()));
       }
     }
     return opened;
@@ -688,7 +693,7 @@ export class Studio {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {
-      this.report('info', 'This browser is not keeping data; changes last for this session.');
+      this.report('info', () => i18n.m.messages.storage);
     }
   }
 

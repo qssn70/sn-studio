@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { studio, type PageRef } from '../lib/studio.svelte';
   import { userFonts } from '../lib/userFonts.svelte';
   import { picturesFor, preparePdfPages, prepareScene } from '../lib/render/pipeline';
@@ -106,11 +107,11 @@
     style:aspect-ratio={`1 / ${aspect ?? placeholderAspect}`}
   ></canvas>
   <figcaption class="muted mt-1 flex justify-between">
-    <span>Sheet {index + 1}</span>
+    <span>{i18n.m.print.sheet(index + 1)}</span>
     {#if failed}
-      <span class="text-error">Could not draw this page</span>
+      <span class="text-error">{i18n.m.print.failedPage}</span>
     {:else if overflows}
-      <span class="text-warning">Cut off at the paper edge</span>
+      <span class="text-warning">{i18n.m.print.cut}</span>
     {/if}
   </figcaption>
 </figure>

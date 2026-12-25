@@ -26,6 +26,7 @@
 </script>
 
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { Download, FolderDown, TriangleAlert } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import {
@@ -44,47 +45,47 @@
   } from '../lib/saveFile';
   import { planNoteEdits } from '../lib/edit/noteEdits';
   import { formatPageRange, PageRangeError, parsePageRange } from '../lib/pageRange';
-  import { APP_NAME, APP_SLUG } from '../lib/brand';
+  import { APP_SLUG } from '../lib/brand';
   import { KNOWN_APP_VERSION } from '../lib/format/formatVersion';
   import AutosaveControls from './AutosaveControls.svelte';
 
-  const FORMATS: { format: PanelFormat; label: string; description: string }[] = [
+  const FORMATS: { format: PanelFormat; label: string; description: string }[] = $derived([
     {
       format: 'pdf',
       label: 'PDF',
-      description: 'Vector, one page per note page. For paper, use Print.',
+      description: i18n.m.export.pdf,
     },
     {
       format: 'png',
       label: 'PNG',
-      description: 'Images at any resolution; a zip for several pages.',
+      description: i18n.m.export.png,
     },
-    { format: 'svg', label: 'SVG', description: 'Editable vector drawing.' },
-    { format: 'json', label: 'JSON', description: 'Decoded strokes, points and timing.' },
+    { format: 'svg', label: 'SVG', description: i18n.m.export.svg },
+    { format: 'json', label: 'JSON', description: i18n.m.export.json },
     {
       format: 'note',
       label: '.note',
-      description: 'The whole notebook with your changes, to open in StarNote again.',
+      description: i18n.m.export.note,
     },
-  ];
-  const COLOR_MODES: { mode: PrintMode; label: string; title: string }[] = [
-    { mode: 'colour', label: 'Colour', title: 'As in the editor' },
-    { mode: 'greyscale', label: 'Grey', title: 'Greys of the same lightness' },
-    { mode: 'print', label: 'Print', title: 'Greys on white; light ink on dark pages turns dark' },
-    { mode: 'black', label: 'Black', title: 'Black ink on white; highlighters light grey' },
-  ];
+  ]);
+  const COLOR_MODES: { mode: PrintMode; label: string; title: string }[] = $derived([
+    { mode: 'colour', label: i18n.m.print.colour, title: i18n.m.print.asEdited },
+    { mode: 'greyscale', label: i18n.m.print.grey, title: i18n.m.print.greyscale },
+    { mode: 'print', label: i18n.m.app.print, title: i18n.m.export.printHint },
+    { mode: 'black', label: i18n.m.print.black, title: i18n.m.print.blackHint },
+  ]);
   const DPI_CHOICES = [150, 300, 600];
   const MIN_DPI = 36;
   const MAX_DPI = 1200;
 
   let baseName = $state(studio.notes[0]?.fileName.replace(/\.note$/i, '') ?? APP_SLUG);
   let rangeText = $state('');
-  let rangeError = $state('');
+  let rangeError = $state<(() => string) | null>(null);
   let busy = $state(false);
   let progress = $state(0);
-  let stage = $state('');
-  let problems = $state<string[]>([]);
-  let finished = $state('');
+  let stage = $state<() => string>(() => '');
+  let problems = $state<(() => string)[]>([]);
+  let finished = $state<(() => string) | null>(null);
 
   const selectedPositions = $derived(
     studio.pages.flatMap((ref, position) => (ref.included ? [position] : [])),
@@ -149,15 +150,15 @@
       return order.some((pageIndex, position) => position > 0 && pageIndex < order[position - 1]);
     });
     return [
-      settings.template.mode !== 'original' && 'the replaced template',
-      !settings.show.template && 'the hidden template',
-      !settings.show.pageColor && 'the hidden page colour',
+      settings.template.mode !== 'original' && i18n.m.export.template,
+      !settings.show.template && i18n.m.export.hiddenTemplate,
+      !settings.show.pageColor && i18n.m.export.hiddenColour,
       !settings.show.pdf &&
         studio.notes.some((open) => open.note.pages.some((page) => page.pdf !== null)) &&
-        'the hidden PDF pages',
-      settings.widthScale !== 1 && 'the stroke width',
-      settings.crop.enabled && 'cropping',
-      reordered && 'the page order',
+        i18n.m.export.hiddenPdf,
+      settings.widthScale !== 1 && i18n.m.export.width,
+      settings.crop.enabled && i18n.m.export.crop,
+      reordered && i18n.m.export.order,
     ].filter((item): item is string => typeof item === 'string');
   });
 
@@ -166,14 +167,10 @@
     studio.notes.reduce((sum, open) => sum + studio.deletedPageCount(open.key), 0),
   );
 
-  function plural(count: number, word: string): string {
-    return `${count} ${word}${count === 1 ? '' : 's'}`;
-  }
-
   // Show the selection as range text whenever it changes (from here or the page list).
   $effect(() => {
     rangeText = formatPageRange(selectedPositions);
-    rangeError = '';
+    rangeError = null;
   });
 
   function selectPositions(positions: Iterable<number>) {
@@ -186,13 +183,18 @@
       selectPositions(parsePageRange(rangeText, studio.pages.length));
     } catch (error) {
       if (!(error instanceof PageRangeError)) throw error;
-      rangeError = error.message;
+      rangeError = () =>
+        error.code === 'invalid'
+          ? i18n.m.pageRange.invalid(error.part ?? '')
+          : error.code === 'outOfRange'
+            ? i18n.m.pageRange.outOfRange(error.part ?? '', error.pageCount ?? studio.pages.length)
+            : i18n.m.pageRange.empty;
     }
   }
 
   /** Writing is synchronous; a short pause first lets the progress bar appear. */
   async function saveNotes(settings: typeof studio.settings): Promise<ExportResult> {
-    stage = 'Writing notebooks';
+    stage = () => i18n.m.export.writing;
     await new Promise((resolve) => setTimeout(resolve));
     return exportNoteFiles(
       studio.notes.map((open) => ({
@@ -245,14 +247,14 @@
       try {
         target = await chooseSaveLocation(`${baseName}.${kind.extension}`, kind);
       } catch (error) {
-        problems = [`Could not open the save dialog: ${(error as Error).message}`];
+        problems = [() => i18n.m.errors.dialog((error as Error).message)];
         return;
       }
       if (!target) return;
     }
     busy = true;
     problems = [];
-    finished = '';
+    finished = null;
     progress = 0;
     const settings = $state.snapshot(studio.settings);
     // The edits the notebooks hold when they are written, kept before any new stroke arrives.
@@ -264,35 +266,37 @@
       const result =
         format === 'note' ? await saveNotes(settings) : await exportSelectedPages(settings, format);
       problems = result.problems;
-      const size = `${(result.blob.size / 1e6).toFixed(1)} MB`;
+      const megabytes = result.blob.size / 1e6;
+      const size = () => `${i18n.decimal(megabytes, 1)} MB`;
       if (target) {
-        stage = `Saving ${target.name}`;
+        const name = target.name;
+        stage = () => i18n.m.export.saving(name);
         await writeToFile(target, result.blob);
-        finished = `Saved ${target.name} (${size}).`;
+        finished = () => i18n.m.export.saved(name, size());
       } else {
         download(result.blob, result.fileName);
-        finished = `Downloaded ${result.fileName} (${size}).`;
+        const name = result.fileName;
+        finished = () => i18n.m.export.downloaded(name, size());
       }
       if (format === 'note') {
         for (const [noteKey, revision] of savedRevisions) studio.markSaved(noteKey, revision);
       }
     } catch (error) {
-      const left = target ? ` ${target.name} may have been left empty.` : '';
-      problems = [`Export failed: ${(error as Error).message}.${left}`];
+      problems = [() => i18n.m.export.failed((error as Error).message, target?.name)];
     } finally {
       busy = false;
     }
   }
 </script>
 
-<section class="flex min-h-full flex-col gap-5">
+<section class="flex min-h-full flex-col gap-5 [overflow-wrap:anywhere]">
   <fieldset disabled={busy}>
-    <legend class="panel-heading">Format</legend>
-    <div class="join flex" role="radiogroup" aria-label="Format">
+    <legend class="panel-heading">{i18n.m.export.format}</legend>
+    <div class="join flex flex-wrap" role="radiogroup" aria-label={i18n.m.export.format}>
       {#each FORMATS as option (option.format)}
         <input
           type="radio"
-          class="btn btn-sm join-item flex-1"
+          class="btn btn-sm join-item flex-auto whitespace-nowrap px-0.5"
           name="export-format"
           aria-label={option.label}
           value={option.format}
@@ -305,36 +309,36 @@
 
   {#if writesNotes && notePreview}
     <fieldset disabled={busy}>
-      <legend class="panel-heading">Saved into the notebook</legend>
+      <legend class="panel-heading">{i18n.m.export.changes}</legend>
       {#if unsupportedNotes.length}
         <p class="mb-3 flex gap-2">
           <TriangleAlert size={16} class="shrink-0 text-warning" aria-hidden="true" />
           <span>
-            {unsupportedNotes.map((open) => open.fileName).join(', ')}
-            {unsupportedNotes.length === 1 ? 'was' : 'were'} saved by a StarNote newer than
-            {KNOWN_APP_VERSION}. Saving as .note is turned off until {APP_NAME} has been checked against
-            that version; Info lists what changed. Other formats still work.
+            {i18n.m.export.unsupported(
+              unsupportedNotes.map((open) => open.fileName),
+              KNOWN_APP_VERSION,
+            )}
           </span>
         </p>
       {/if}
       {#if notePreview.chosen.added + notePreview.chosen.deleted + notePreview.chosen.recoloured + notePreview.chosen.pagesRecoloured === 0}
         <p class="muted">
-          Nothing has changed yet. Write, erase strokes or change colours, then save the notebook.
+          {i18n.m.export.empty}
         </p>
       {:else}
         <ul class="list-disc space-y-0.5 pl-5">
           {#if notePreview.chosen.added}
-            <li>{plural(notePreview.chosen.added, 'new stroke')} added</li>
+            <li>{i18n.m.export.added(notePreview.chosen.added)}</li>
           {/if}
           {#if notePreview.chosen.deleted}
-            <li>{plural(notePreview.chosen.deleted, 'object')} removed</li>
+            <li>{i18n.m.export.deleted(notePreview.chosen.deleted)}</li>
           {/if}
           {#if notePreview.chosen.recoloured}
-            <li>{plural(notePreview.chosen.recoloured, 'object')} in new colours</li>
+            <li>{i18n.m.export.recoloured(notePreview.chosen.recoloured)}</li>
           {/if}
           {#if notePreview.chosen.pagesRecoloured}
             <li>
-              {plural(notePreview.chosen.pagesRecoloured, 'page')} with new page or dot colours
+              {i18n.m.export.pagesRecoloured(notePreview.chosen.pagesRecoloured)}
             </li>
           {/if}
         </ul>
@@ -347,32 +351,29 @@
             bind:checked={choices.deleteHidden}
           />
           <span>
-            Also remove the {plural(notePreview.hiddenByFilters, 'object')} hidden by filters
+            {i18n.m.export.removeHidden(notePreview.hiddenByFilters)}
           </span>
         </label>
       {/if}
       {#if notePreview.chosen.objectsNotRecoloured}
         <p class="muted mt-3">
-          {plural(notePreview.chosen.objectsNotRecoloured, 'object')} keep some old colours: tags, excerpts
-          and coloured words in text boxes are stored where this app does not write.
+          {i18n.m.export.unchanged(notePreview.chosen.objectsNotRecoloured)}
         </p>
       {/if}
       {#if notSaved.length}
         <p class="muted mt-3">
-          Not saved, because a notebook cannot hold it: {notSaved.join(', ')}.
+          {i18n.m.export.notSaved(notSaved)}
         </p>
       {/if}
       {#if deletedPages}
         <p class="muted mt-3">
-          The {plural(deletedPages, 'deleted page')} stay in the notebook; deleting only leaves pages
-          out of the view, page exports and printing.
+          {i18n.m.export.deletedPages(deletedPages)}
         </p>
       {/if}
       <p class="mt-3 flex gap-2">
         <TriangleAlert size={16} class="shrink-0 text-warning" aria-hidden="true" />
         <span>
-          The file keeps the notebook's ID, so StarNote may treat it as the same notebook when you
-          import it. Keep your original export as a backup.
+          {i18n.m.export.backup}
         </span>
       </p>
     </fieldset>
@@ -380,7 +381,7 @@
 
   {#if writesNotes && studio.notes.length}
     <fieldset>
-      <legend class="panel-heading">Autosave</legend>
+      <legend class="panel-heading">{i18n.m.autosave.title}</legend>
       <AutosaveControls noteKeys={studio.notes.map((open) => open.key)} />
     </fieldset>
   {/if}
@@ -388,25 +389,32 @@
   {#if !writesNotes}
     <fieldset disabled={busy}>
       <legend class="panel-heading">
-        Pages <span class="font-normal normal-case">· {pages.length} of {studio.pages.length}</span>
+        {i18n.m.pageList.pages}
+        <span class="font-normal normal-case"
+          >· {i18n.m.export.count(pages.length, studio.pages.length)}</span
+        >
       </legend>
       <div class="mb-2 flex gap-1">
-        <button class="btn btn-xs" onclick={() => selectPositions(studio.pages.keys())}>All</button>
-        <button class="btn btn-xs" onclick={() => selectPositions([])}>None</button>
+        <button class="btn btn-xs" onclick={() => selectPositions(studio.pages.keys())}
+          >{i18n.m.pageList.all}</button
+        >
+        <button class="btn btn-xs" onclick={() => selectPositions([])}
+          >{i18n.m.pageList.none}</button
+        >
         <button class="btn btn-xs" onclick={() => selectPositions([studio.currentPage])}>
-          This page
+          {i18n.m.export.current}
         </button>
       </div>
       <input
         class={['input input-sm w-full', rangeError && 'input-error']}
-        placeholder="e.g. 1-3, 6, 9-"
-        aria-label="Page range"
-        aria-invalid={rangeError !== ''}
+        placeholder={i18n.m.export.example}
+        aria-label={i18n.m.export.range}
+        aria-invalid={rangeError !== null}
         bind:value={rangeText}
         onkeydown={(event) => event.key === 'Enter' && applyRange()}
         onblur={applyRange}
       />
-      {#if rangeError}<p class="mt-1 text-error">{rangeError}</p>{/if}
+      {#if rangeError}<p class="mt-1 text-error">{rangeError()}</p>{/if}
       <div class="mt-2 flex flex-wrap gap-1">
         {#each studio.pages as ref, position (`${ref.noteKey}/${ref.pageIndex}`)}
           <button
@@ -416,7 +424,7 @@
               position === studio.currentPage && 'ring-1 ring-secondary',
             ]}
             title={studio.pageLabel(ref)}
-            aria-label={`Export ${studio.pageLabel(ref)}`}
+            aria-label={i18n.m.export.page(studio.pageLabel(ref))}
             aria-pressed={ref.included}
             onclick={() => (ref.included = !ref.included)}
           >
@@ -429,12 +437,12 @@
 
   {#if choices.format !== 'json' && !writesNotes}
     <fieldset disabled={busy}>
-      <legend class="panel-heading">Colours</legend>
-      <div class="join flex" role="radiogroup" aria-label="Colours">
+      <legend class="panel-heading">{i18n.m.panels.colour}</legend>
+      <div class="join flex" role="radiogroup" aria-label={i18n.m.panels.colour}>
         {#each COLOR_MODES as option (option.mode)}
           <input
             type="radio"
-            class="btn btn-sm join-item flex-1"
+            class="btn btn-sm join-item flex-auto whitespace-nowrap px-0.5"
             name="export-colours"
             aria-label={option.label}
             title={option.title}
@@ -448,11 +456,11 @@
 
   {#if choices.format === 'png'}
     <fieldset disabled={busy}>
-      <legend class="panel-heading">Resolution</legend>
+      <legend class="panel-heading">{i18n.m.export.resolution}</legend>
       <div class="flex items-center gap-2">
         <select
-          class="select select-sm w-28"
-          aria-label="Resolution preset"
+          class="select select-sm min-w-0 flex-1"
+          aria-label={i18n.m.export.preset}
           value={DPI_CHOICES.includes(choices.dpi) ? String(choices.dpi) : 'custom'}
           onchange={(event) => {
             const value = event.currentTarget.value;
@@ -462,12 +470,12 @@
           {#each DPI_CHOICES as choice (choice)}
             <option value={String(choice)}>{choice} dpi</option>
           {/each}
-          <option value="custom">Other</option>
+          <option value="custom">{i18n.m.export.other}</option>
         </select>
         <input
           type="number"
           class="input input-sm w-24"
-          aria-label="Resolution in dpi"
+          aria-label={i18n.m.export.dpi}
           min={MIN_DPI}
           max={MAX_DPI}
           step="1"
@@ -479,71 +487,71 @@
   {/if}
 
   {#if choices.format === 'svg'}
-    <label
-      class="flex cursor-pointer items-center gap-2"
-      title="Groups strokes by pen, so different pens no longer interleave in writing order"
-    >
+    <label class="flex cursor-pointer items-center gap-2" title={i18n.m.export.layersHint}>
       <input
         type="checkbox"
         class="toggle toggle-primary toggle-sm"
         bind:checked={choices.svgLayers}
         disabled={busy}
       />
-      One layer per pen
+      {i18n.m.export.layers}
     </label>
   {/if}
 
   <label class="block">
-    <span class="panel-heading block">File name</span>
+    <span class="panel-heading block">{i18n.m.export.name}</span>
     <input class="input input-sm w-full" bind:value={baseName} disabled={busy} />
   </label>
 
   <div class="mt-auto space-y-2">
     {#if busy}
       <progress class="progress progress-primary w-full" value={progress} max="1"></progress>
-      <p class="muted">{stage}</p>
+      <p class="muted">{stage()}</p>
     {/if}
-    {#if finished}<p class="text-success">{finished}</p>{/if}
+    {#if finished}<p class="text-success">{finished()}</p>{/if}
     {#if problems.length}
       <details class="" open={problems.length < 4}>
         <summary class="cursor-pointer text-warning">
-          {problems.length} problem{problems.length === 1 ? '' : 's'}
+          {i18n.m.messages.problems(problems.length)}
         </summary>
         <ul class="mt-1 max-h-40 list-disc overflow-y-auto pl-5">
           {#each problems as problem, index (index)}
-            <li>{problem}</li>
+            <li>{problem()}</li>
           {/each}
         </ul>
       </details>
     {/if}
-    <div class="flex gap-1.5">
-      <button class="btn btn-primary min-w-0 flex-1" onclick={() => run(false)} disabled={!canRun}>
+    <div class="flex flex-wrap gap-1.5">
+      <button
+        class="btn btn-primary h-auto min-h-10 flex-auto whitespace-normal"
+        onclick={() => run(false)}
+        disabled={!canRun}
+      >
         <Download size={18} />
-        <span class="truncate">
+        <span>
           {#if writesNotes}
-            Download {plural(studio.notes.length, 'notebook')}
+            {i18n.m.export.notebooks(studio.notes.length)}
           {:else}
-            Download {plural(pages.length, 'page')}
+            {i18n.m.export.pages(pages.length)}
           {/if}
         </span>
       </button>
       <button
-        class="btn"
+        class="btn flex-auto"
         onclick={() => run(true)}
         disabled={!canRun}
-        title={canSaveAs
-          ? 'Choose the folder and file name'
-          : 'Download, letting the browser ask where if its settings say to'}
+        title={canSaveAs ? i18n.m.export.choose : i18n.m.export.fallback}
       >
-        <FolderDown size={18} /> Save as…
+        <FolderDown size={18} />
+        {i18n.m.export.saveAs}
       </button>
     </div>
     <p class="muted">
-      Makes one {outputKind.description} (.{outputKind.extension}).
+      {i18n.m.export.makes(outputKind.description, outputKind.extension)}
       {#if canSaveAs}
-        Download puts it in your downloads folder; Save as asks where.
+        {i18n.m.export.hint}
       {:else}
-        This browser cannot open a save dialog for a page, so Save as downloads it too.
+        {i18n.m.export.noPicker}
         {askWhereToSaveHint()}
       {/if}
     </p>

@@ -1,6 +1,7 @@
 /**
  * Actions on pages shared by the right-click menus of the page list and the page view.
  */
+import { i18n } from '../lib/i18n.svelte';
 import { studio, pageKey, type PageRef } from '../lib/studio.svelte';
 import { exportPages } from '../lib/export';
 import { chooseExportFormat, choosePageFormat } from './ExportPanel.svelte';
@@ -45,9 +46,9 @@ export function replay(ref: PageRef): void {
 export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    studio.report('info', `Copied ${text}.`);
+    studio.report('info', () => i18n.m.contextMenu.copied(text));
   } catch (error) {
-    studio.report('error', `Could not copy ${text}: ${(error as Error).message}`);
+    studio.report('error', () => i18n.m.contextMenu.failed(text, (error as Error).message));
   }
 }
 
@@ -55,7 +56,13 @@ export async function copyText(text: string): Promise<void> {
 export async function copyPageImage(ref: PageRef): Promise<void> {
   const found = studio.pageOf(ref);
   if (!found) return;
-  const label = studio.pageLabel(ref);
+  const label = () => studio.pageLabel(ref);
+  if (typeof ClipboardItem === 'undefined') {
+    studio.report('error', () =>
+      i18n.m.contextMenu.failed(label(), i18n.m.contextMenu.unsupported),
+    );
+    return;
+  }
   const dpi = COPY_WIDTH_PX / (found.page.width / PAGE_UNITS_PER_INCH);
   const image = exportPages(
     studio.geometry,
@@ -65,14 +72,11 @@ export async function copyPageImage(ref: PageRef): Promise<void> {
     () => undefined,
   ).then((result) => result.blob);
   try {
-    if (typeof ClipboardItem === 'undefined') {
-      throw new Error('this browser cannot put images on the clipboard');
-    }
     // The item gets the image still being drawn: Safari only allows clipboard writes that start
     // straight after the click.
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
-    studio.report('info', `Copied ${label} as an image.`);
+    studio.report('info', () => i18n.m.contextMenu.image(label()));
   } catch (error) {
-    studio.report('error', `Could not copy ${label}: ${(error as Error).message}`);
+    studio.report('error', () => i18n.m.contextMenu.failed(label(), (error as Error).message));
   }
 }

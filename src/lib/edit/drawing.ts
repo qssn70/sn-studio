@@ -3,6 +3,7 @@
  * units (its transform is the identity), a width, a colour and the pen-engine record (`brush`) the
  * outline is computed from. They are drawn, exported and saved like any other stroke.
  */
+import { i18n } from '../i18n.svelte';
 import {
   IDENTITY,
   LineStyle,
@@ -24,12 +25,48 @@ export interface PenKind {
 
 /** The pens that can write, with widths seen in the app's own notes. */
 export const WRITING_PENS: readonly PenKind[] = [
-  { kind: ObjectKind.Ballpoint, label: 'Ballpoint', defaultWidthMm: 0.4 },
-  { kind: ObjectKind.Fountain, label: 'Fountain', defaultWidthMm: 0.35 },
-  { kind: ObjectKind.Pencil, label: 'Pencil', defaultWidthMm: 0.8 },
-  { kind: ObjectKind.Calligraphy, label: 'Calligraphy', defaultWidthMm: 0.5 },
-  { kind: ObjectKind.SoftPaint, label: 'Soft paint', defaultWidthMm: 0.5 },
-  { kind: ObjectKind.Highlighter, label: 'Highlighter', defaultWidthMm: 5 },
+  {
+    kind: ObjectKind.Ballpoint,
+    get label() {
+      return i18n.m.kinds.ballpoint;
+    },
+    defaultWidthMm: 0.4,
+  },
+  {
+    kind: ObjectKind.Fountain,
+    get label() {
+      return i18n.m.kinds.fountain;
+    },
+    defaultWidthMm: 0.35,
+  },
+  {
+    kind: ObjectKind.Pencil,
+    get label() {
+      return i18n.m.kinds.pencil;
+    },
+    defaultWidthMm: 0.8,
+  },
+  {
+    kind: ObjectKind.Calligraphy,
+    get label() {
+      return i18n.m.kinds.calligraphy;
+    },
+    defaultWidthMm: 0.5,
+  },
+  {
+    kind: ObjectKind.SoftPaint,
+    get label() {
+      return i18n.m.kinds.softPaint;
+    },
+    defaultWidthMm: 0.5,
+  },
+  {
+    kind: ObjectKind.Highlighter,
+    get label() {
+      return i18n.m.kinds.highlighter;
+    },
+    defaultWidthMm: 5,
+  },
 ];
 
 export const MIN_PEN_WIDTH_MM = 0.1;

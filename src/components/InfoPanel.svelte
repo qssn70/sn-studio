@@ -1,14 +1,19 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { FileUp, TriangleAlert, X } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import { KNOWN_APP_VERSION, type FormatMarker } from '../lib/format/formatVersion';
   import { noteFonts, recordings, summarise, type RecordingInfo } from '../lib/edit/inventory';
   import type { OpenNote } from '../lib/render/scene';
   import { safeFileName } from '../lib/export';
-  import { APP_NAME } from '../lib/brand';
   import { userFonts } from '../lib/userFonts.svelte';
 
   const openFonts = $derived(noteFonts(studio.notes.map((open) => open.note)));
+  const sortedFonts = $derived(
+    [...userFonts.entries].sort((first, second) =>
+      first.name.localeCompare(second.name, i18n.locale),
+    ),
+  );
   let fontInput: HTMLInputElement;
   let pendingFontTarget = $state<string | undefined>(undefined);
 
@@ -69,26 +74,28 @@
 
   /** Object kinds are many numbers; only new ones are worth listing. */
   function markerValues(marker: FormatMarker): string {
-    if (marker.values.length === 0) return 'not in this note';
+    if (marker.values.length === 0) return i18n.m.info.absent;
+    if (marker.id === 'wrapper' && marker.values.length === 1 && marker.values[0] === 'none')
+      return i18n.m.info.unwrapped;
     if (marker.id === 'objectKind') {
       const known = marker.values.length - marker.unknownValues.length;
       return marker.unknownValues.length
-        ? `${known} known, new: ${marker.unknownValues.join(', ')}`
-        : `${known} known`;
+        ? i18n.m.info.changed(known, marker.unknownValues)
+        : i18n.m.info.known(known);
     }
-    return marker.values.join(', ');
+    return marker.values.join(i18n.m.messages.listSeparator);
   }
 
   function date(ms: number): string {
-    return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    return new Date(ms).toLocaleString(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
   }
 </script>
 
-<section class="space-y-4">
+<section class="space-y-4 [overflow-wrap:anywhere]">
   <div>
-    <h3 class="panel-heading normal-case">Fonts</h3>
+    <h3 class="panel-heading normal-case">{i18n.m.info.fonts}</h3>
     <p class="muted">
-      Text boxes use the default font unless you add their .ttf or .otf file here.
+      {i18n.m.info.fontHint}
     </p>
     <input
       bind:this={fontInput}
@@ -110,10 +117,10 @@
           <li class="flex items-center justify-between gap-2">
             <span class="min-w-0 truncate">{font.name}</span>
             {#if loaded}
-              <span class="text-success shrink-0">Loaded</span>
+              <span class="text-success shrink-0">{i18n.m.info.loaded}</span>
             {:else}
               <button class="btn btn-xs shrink-0" onclick={() => pickFontFiles(font.name)}>
-                Load .ttf…
+                {i18n.m.info.load}
               </button>
             {/if}
           </li>
@@ -121,10 +128,10 @@
       </ul>
     {/if}
 
-    {#if userFonts.entries.length}
-      <h4 class="mt-3 mb-1 font-semibold">Saved in this browser</h4>
+    {#if sortedFonts.length}
+      <h4 class="mt-3 mb-1 font-semibold">{i18n.m.info.saved}</h4>
       <ul class="space-y-1">
-        {#each userFonts.entries as entry (entry.key)}
+        {#each sortedFonts as entry (entry.key)}
           <li class="flex items-center justify-between gap-2">
             <span class="min-w-0 truncate" title={entry.fileName}>
               {entry.name}
@@ -134,8 +141,8 @@
             </span>
             <button
               class="btn btn-ghost btn-xs btn-square shrink-0"
-              title={`Remove ${entry.name}`}
-              aria-label={`Remove ${entry.name}`}
+              title={i18n.m.info.remove(entry.name)}
+              aria-label={i18n.m.info.remove(entry.name)}
               onclick={() => void userFonts.remove(entry.key)}
             >
               <X size={14} />
@@ -147,11 +154,12 @@
 
     <div class="mt-2 flex flex-wrap gap-2">
       <button class="btn btn-sm" onclick={() => pickFontFiles()}>
-        <FileUp size={16} /> Add font files…
+        <FileUp size={16} />
+        {i18n.m.info.add}
       </button>
-      {#if userFonts.entries.length}
+      {#if sortedFonts.length}
         <button class="btn btn-ghost btn-sm" onclick={() => void userFonts.clear()}>
-          Remove all
+          {i18n.m.write.removeAll}
         </button>
       {/if}
     </div>
@@ -161,41 +169,43 @@
     {@const format = open.note.format}
     <div>
       <h3 class="panel-heading normal-case">{open.fileName}</h3>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt class="muted">Pages</dt>
-        <dd class="tabular-nums">{summary.pages}</dd>
-        <dt class="muted">Strokes</dt>
-        <dd class="tabular-nums">{summary.strokes} ({summary.points.toLocaleString()} points)</dd>
+      <dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-1">
+        <dt class="muted">{i18n.m.pageList.pages}</dt>
+        <dd class="tabular-nums">{summary.pages.toLocaleString(i18n.locale)}</dd>
+        <dt class="muted">{i18n.m.info.strokes}</dt>
+        <dd class="tabular-nums">
+          {summary.strokes.toLocaleString(i18n.locale)} ({i18n.m.info.points(summary.points)})
+        </dd>
         {#each summary.byKind as kind (kind.name)}
           <dt class="muted pl-3">{kind.name}</dt>
-          <dd class="tabular-nums">{kind.count}</dd>
+          <dd class="tabular-nums">{kind.count.toLocaleString(i18n.locale)}</dd>
         {/each}
-        <dt class="muted">Shapes</dt>
-        <dd class="tabular-nums">{summary.shapes}</dd>
-        <dt class="muted">Pictures</dt>
-        <dd class="tabular-nums">{summary.images}</dd>
+        <dt class="muted">{i18n.m.info.shapes}</dt>
+        <dd class="tabular-nums">{summary.shapes.toLocaleString(i18n.locale)}</dd>
+        <dt class="muted">{i18n.m.filter.pictures}</dt>
+        <dd class="tabular-nums">{summary.images.toLocaleString(i18n.locale)}</dd>
         {#each summary.items as item (item.kind)}
           <dt class="muted">{item.name}</dt>
-          <dd class="tabular-nums">{item.count}</dd>
+          <dd class="tabular-nums">{item.count.toLocaleString(i18n.locale)}</dd>
         {/each}
         {#if voice.length}
-          <dt class="muted">Recordings</dt>
-          <dd class="tabular-nums">{voice.length}</dd>
+          <dt class="muted">{i18n.m.info.recordings}</dt>
+          <dd class="tabular-nums">{voice.length.toLocaleString(i18n.locale)}</dd>
         {/if}
-        <dt class="muted">Erased</dt>
-        <dd class="tabular-nums">{summary.erased}</dd>
-        <dt class="muted">Removed here</dt>
-        <dd class="tabular-nums">{studio.removedFor(open.key).size}</dd>
+        <dt class="muted">{i18n.m.info.erased}</dt>
+        <dd class="tabular-nums">{summary.erased.toLocaleString(i18n.locale)}</dd>
+        <dt class="muted">{i18n.m.info.removed}</dt>
+        <dd class="tabular-nums">{studio.removedFor(open.key).size.toLocaleString(i18n.locale)}</dd>
         {#if summary.written}
-          <dt class="muted">First stroke</dt>
+          <dt class="muted">{i18n.m.info.first}</dt>
           <dd>{date(summary.written.first)}</dd>
-          <dt class="muted">Last change</dt>
+          <dt class="muted">{i18n.m.info.last}</dt>
           <dd>{date(summary.written.last)}</dd>
         {/if}
       </dl>
 
       {#if voice.length}
-        <h4 class="mt-4 mb-2 font-semibold">Recordings</h4>
+        <h4 class="mt-4 mb-2 font-semibold">{i18n.m.info.recordings}</h4>
         <ul class="space-y-3">
           {#each voice as recording (recording.uuid)}
             {@const url = audioUrl(open, recording)}
@@ -208,13 +218,15 @@
               </div>
               {#if url}
                 <audio class="w-full" controls preload="metadata" src={url}></audio>
-                <a class="link" href={url} download={downloadName(recording)}> Save audio file </a>
+                <a class="link" href={url} download={downloadName(recording)}>
+                  {i18n.m.info.audio}
+                </a>
               {:else}
-                <p class="muted">The audio file is not in this note.</p>
+                <p class="muted">{i18n.m.info.noAudio}</p>
               {/if}
               {#if recording.transcript}
                 <p class="muted">
-                  <span class="font-medium">Transcript:</span>
+                  <span class="font-medium">{i18n.m.info.transcript}</span>
                   {recording.transcript}
                 </p>
               {/if}
@@ -223,27 +235,26 @@
         </ul>
       {/if}
 
-      <h4 class="mt-4 mb-2 font-semibold">File format</h4>
+      <h4 class="mt-4 mb-2 font-semibold">{i18n.m.info.format}</h4>
       {#if format.changed.length === 0}
         <p class="muted">
-          Matches {KNOWN_APP_VERSION}, the version {APP_NAME} was checked against.
+          {i18n.m.info.matches(KNOWN_APP_VERSION)}
         </p>
       {:else}
         <p class="flex gap-2">
           <TriangleAlert size={16} class="shrink-0 text-warning" aria-hidden="true" />
           <span>
-            Saved by a newer StarNote than {KNOWN_APP_VERSION}: {format.changed
-              .map((marker) => marker.label.toLowerCase())
-              .join(', ')}
-            {format.changed.length === 1 ? 'is' : 'are'} new. It is shown as well as {APP_NAME} can{format.canSave
-              ? '.'
-              : ', and saving it back to .note is turned off so the notebook is not damaged.'}
+            {i18n.m.info.newer(
+              KNOWN_APP_VERSION,
+              format.changed.map((marker) => marker.label.toLowerCase()),
+              format.canSave,
+            )}
           </span>
         </p>
       {/if}
       <details class="mt-1">
-        <summary class="muted cursor-pointer">Format markers</summary>
-        <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+        <summary class="muted cursor-pointer">{i18n.m.info.markers}</summary>
+        <dl class="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-0.5">
           {#each format.markers as marker (marker.id)}
             <dt class="muted" title={marker.source}>{marker.label}</dt>
             <dd class={marker.unknownValues.length ? 'font-semibold text-warning' : ''}>

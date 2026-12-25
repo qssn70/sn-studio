@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { Maximize2, Minimize2 } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
 
   const isExpanded = $derived(studio.layoutPreferences.sidePanelExpanded);
-  const label = $derived(isExpanded ? 'Narrow the panel' : 'Widen the panel');
+  const label = $derived(isExpanded ? i18n.m.panels.narrow : i18n.m.panels.widen);
 </script>
 
 <button

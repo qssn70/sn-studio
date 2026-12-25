@@ -15,6 +15,7 @@
  * pdf.js is loaded on first use, and its helper files (image decoders, standard fonts, character
  * maps, colour profiles) are served from this app's own `pdfjs/` folder, never from another site.
  */
+import { i18n } from '../i18n.svelte';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { Note } from '../format/note';
 import { pdfPictureKey, type Picture } from './canvas';
@@ -104,7 +105,7 @@ export function pdfPagesOf(scene: PageScene): PdfPageOp[] {
 class PdfPages {
   private documents = new Map<string, Promise<PDFDocumentProxy>>();
   /** Documents that could not be opened, with the reason; they are not tried again. */
-  private failures = new Map<string, string>();
+  private failures = new Map<string, () => string>();
   /** In order from least to most recently used. */
   private rasters = new Map<string, Raster>();
   private pending = new Map<string, Job>();
@@ -165,9 +166,10 @@ class PdfPages {
     priority: RenderPriority,
     matchWidth: boolean,
   ): Promise<string | null> {
-    const problem = (message: string) => `PDF page ${op.pageIndex + 1} of ${op.path}: ${message}`;
+    const problem = (message: string) =>
+      i18n.m.errors.pdfPageProblem(op.pageIndex + 1, op.path, message);
     const failure = this.failures.get(`${noteKey}/${op.path}`);
-    if (failure) return problem(failure);
+    if (failure) return problem(failure());
     const key = `${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`;
     const existing = this.rasters.get(key);
     if (existing && isWideEnough(existing.width, width, matchWidth)) {
@@ -246,7 +248,7 @@ class PdfPages {
   private async render(job: Job): Promise<ImageBitmap> {
     const pdf = await this.open(job.noteKey, job.note, job.op.path);
     if (job.op.pageIndex >= pdf.numPages) {
-      throw new Error(`the PDF has only ${pdf.numPages} pages`);
+      throw new Error(i18n.m.errors.pdfPageCount(pdf.numPages));
     }
     const page = await pdf.getPage(job.op.pageIndex + 1);
     try {
@@ -280,12 +282,13 @@ class PdfPages {
               wasmUrl: helperFolder('wasm'),
               standardFontDataUrl: helperFolder('standard_fonts'),
               cMapUrl: helperFolder('cmaps'),
+              cMapPacked: true,
               iccUrl: helperFolder('iccs'),
             }).promise,
         )
-      : Promise.reject(new Error('the PDF is missing from the note'));
+      : Promise.reject(new Error(i18n.m.errors.pdfMissingFromNote));
     documentPromise.catch((error: Error) => {
-      this.failures.set(key, error.message);
+      this.failures.set(key, bytes ? () => error.message : () => i18n.m.errors.pdfMissingFromNote);
       this.documents.delete(key);
     });
     this.documents.set(key, documentPromise);
@@ -350,7 +353,7 @@ export async function pdfPagePng(
   });
   if (problem) throw new Error(problem);
   const bitmap = pictures.get(pdfPictureKey(op.path, op.pageIndex));
-  if (!bitmap) throw new Error(`PDF page ${op.pageIndex + 1} of ${op.path} was not kept`);
+  if (!bitmap) throw new Error(i18n.m.errors.pdfPageNotKept(op.pageIndex + 1, op.path));
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
   const blob = await canvas.convertToBlob({ type: 'image/png' });

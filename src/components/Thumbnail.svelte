@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { untrack } from 'svelte';
   import { studio, type PageRef } from '../lib/studio.svelte';
   import { userFonts } from '../lib/userFonts.svelte';
@@ -94,6 +95,6 @@
     bind:this={canvas}
     class={['checker block w-full rounded-sm shadow', failed && 'opacity-40']}
     style:aspect-ratio={studio.settings.crop.enabled ? undefined : `1 / ${aspect}`}
-    title={failed ? 'This page could not be drawn' : undefined}
+    title={failed ? i18n.m.pageView.failed : undefined}
   ></canvas>
 </div>

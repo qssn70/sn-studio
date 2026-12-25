@@ -16,6 +16,7 @@
  * perceptual colour space, optionally after swapping light and dark. Pages take the theme's page
  * colour when it names one, and ink is never mapped onto the page colour so it stays visible.
  */
+import { i18n } from '../i18n.svelte';
 import { parse as parseToml, TomlError } from 'smol-toml';
 import { isDark, oklab, parseHex, rgbHex, type ColorRole, type Rgba } from './color';
 
@@ -44,7 +45,7 @@ const BARE_KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 function normaliseHex(value: string, where: string): string {
   const trimmed = value.trim();
   if (!HEX_PATTERN.test(trimmed)) {
-    throw new ThemeError(`${where}: "${value}" is not a colour; use #rrggbb or #rgb`);
+    throw new ThemeError(i18n.m.themeErrors.hex(where, value));
   }
   const digits = trimmed.slice(1).toLowerCase();
   const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join('') : digits;
@@ -53,19 +54,19 @@ function normaliseHex(value: string, where: string): string {
 
 function parseText(text: string): unknown {
   const trimmed = text.trim();
-  if (!trimmed) throw new ThemeError('The theme is empty');
+  if (!trimmed) throw new ThemeError(i18n.m.themeErrors.empty);
   if (trimmed.startsWith('{')) {
     try {
       return JSON.parse(trimmed);
     } catch (error) {
-      throw new ThemeError(`Not valid JSON: ${(error as Error).message}`);
+      throw new ThemeError(i18n.m.themeErrors.json((error as Error).message));
     }
   }
   try {
     return parseToml(trimmed);
   } catch (error) {
     if (error instanceof TomlError) {
-      throw new ThemeError(`Not valid TOML (line ${error.line}, column ${error.column})`);
+      throw new ThemeError(i18n.m.themeErrors.toml(error.line, error.column));
     }
     throw error;
   }
@@ -75,29 +76,27 @@ function parseText(text: string): unknown {
 export function parseTheme(text: string): Theme {
   const data = parseText(text);
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    throw new ThemeError('A theme needs a name and a [colors] table');
+    throw new ThemeError(i18n.m.themeErrors.structure);
   }
   const { name, page, colors } = data as Record<string, unknown>;
-  if (typeof name !== 'string' || !name.trim())
-    throw new ThemeError('Add a name, e.g. name = "My theme"');
+  if (typeof name !== 'string' || !name.trim()) throw new ThemeError(i18n.m.themeErrors.name);
   if (name.trim().length > MAX_NAME_LENGTH) {
-    throw new ThemeError(`The name is longer than ${MAX_NAME_LENGTH} characters`);
+    throw new ThemeError(i18n.m.themeErrors.long(MAX_NAME_LENGTH));
   }
   if (typeof colors !== 'object' || colors === null || Array.isArray(colors)) {
-    throw new ThemeError('Add a [colors] table of name = "#rrggbb" entries');
+    throw new ThemeError(i18n.m.themeErrors.colors);
   }
   const entries = Object.entries(colors as Record<string, unknown>);
-  if (entries.length === 0) throw new ThemeError('The [colors] table is empty');
+  if (entries.length === 0) throw new ThemeError(i18n.m.themeErrors.emptyColors);
   const themeColors = entries.map(([colorName, value]) => {
-    if (typeof value !== 'string')
-      throw new ThemeError(`colors.${colorName}: use a "#rrggbb" string`);
+    if (typeof value !== 'string') throw new ThemeError(i18n.m.themeErrors.string(colorName));
     return { name: colorName, hex: normaliseHex(value, `colors.${colorName}`) };
   });
   if (page !== undefined && typeof page !== 'string') {
-    throw new ThemeError('page: use the name of one of the colours');
+    throw new ThemeError(i18n.m.themeErrors.page);
   }
   if (page !== undefined && !themeColors.some((color) => color.name === page)) {
-    throw new ThemeError(`page: "${page}" is not one of the colours`);
+    throw new ThemeError(i18n.m.themeErrors.unknown(page));
   }
   return {
     id: `custom:${name.trim()}`,
@@ -756,7 +755,7 @@ export function isDarkTheme(theme: Theme): boolean | null {
 }
 
 /** A starting point for a new theme. */
-export const THEME_TEMPLATE = themeToToml({
+const TEMPLATE = {
   name: 'My theme',
   page: 'background',
   colors: [
@@ -767,4 +766,10 @@ export const THEME_TEMPLATE = themeToToml({
     { name: 'green', hex: '#2e7d32' },
     { name: 'yellow', hex: '#f9a825' },
   ],
-});
+};
+
+export const THEME_TEMPLATE = themeToToml(TEMPLATE);
+
+export function newThemeTemplate(): string {
+  return themeToToml({ ...TEMPLATE, name: i18n.m.themeEditor.defaultName });
+}

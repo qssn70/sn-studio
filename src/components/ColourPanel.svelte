@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import {
     Contrast,
     Copy,
@@ -16,7 +17,7 @@
     BUILT_IN_THEMES,
     isDarkTheme,
     matchTheme,
-    THEME_TEMPLATE,
+    newThemeTemplate,
     themeToToml,
     type InvertMode,
     type Theme,
@@ -25,24 +26,24 @@
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { copyText } from './pageActions.svelte';
 
-  const ROLE_NAMES: Record<ColorRole, string> = {
-    page: 'Page',
-    grid: 'Template',
-    ink: 'Ink',
-    fill: 'Fills',
-  };
+  const ROLE_NAMES: Record<ColorRole, string> = $derived({
+    page: i18n.m.panels.page,
+    grid: i18n.m.colour.grid,
+    ink: i18n.m.colour.ink,
+    fill: i18n.m.colour.fill,
+  });
 
   let themeId = $state(studio.themes[0].id);
   let invert = $state<InvertMode>('auto');
-  const INVERT_MODES: { id: InvertMode; label: string; title: string }[] = [
+  const INVERT_MODES: { id: InvertMode; label: string; title: string }[] = $derived([
     {
       id: 'auto',
-      label: 'Auto',
-      title: 'Swap light and dark when the page changes between dark and light',
+      label: i18n.m.colour.auto,
+      title: i18n.m.colour.autoHint,
     },
-    { id: 'swap', label: 'Swap', title: 'Always swap light and dark' },
-    { id: 'keep', label: 'Keep', title: 'Keep light and dark' },
-  ];
+    { id: 'swap', label: i18n.m.colour.swap, title: i18n.m.colour.swapHint },
+    { id: 'keep', label: i18n.m.colour.keep, title: i18n.m.colour.keepHint },
+  ]);
   /** The palette entry whose replacement is being picked. */
   let editing = $state<string | null>(null);
   /** Text and theme for the open theme editor. */
@@ -52,10 +53,16 @@
   const builtInSorted = [...BUILT_IN_THEMES].sort((first, second) =>
     first.name.localeCompare(second.name),
   );
-  const BUILT_IN_GROUPS = [
-    { label: 'Light', themes: builtInSorted.filter((option) => isDarkTheme(option) === false) },
-    { label: 'Dark', themes: builtInSorted.filter((option) => isDarkTheme(option) === true) },
-  ];
+  const BUILT_IN_GROUPS = $derived([
+    {
+      label: i18n.m.colour.light,
+      themes: builtInSorted.filter((option) => isDarkTheme(option) === false),
+    },
+    {
+      label: i18n.m.colour.dark,
+      themes: builtInSorted.filter((option) => isDarkTheme(option) === true),
+    },
+  ]);
 
   const theme = $derived(
     studio.themes.find((candidate) => candidate.id === themeId) ?? studio.themes[0],
@@ -86,20 +93,20 @@
     const isChanged = entry.key in studio.settings.color.remap;
     const isInk = entry.role === 'ink';
     return [
-      { label: 'Change colour…', icon: Pencil, action: () => (editing = entry.key) },
+      { label: i18n.m.colour.change, icon: Pencil, action: () => (editing = entry.key) },
       {
-        label: 'Restore original colour',
+        label: i18n.m.colour.restore,
         icon: RotateCcw,
         disabled: !isChanged,
         action: () => delete studio.settings.color.remap[entry.key],
       },
       {
-        label: 'Swap light and dark',
+        label: i18n.m.colour.invert,
         icon: Contrast,
         action: () => setColour(entry, rgbHex(invertLightness(entry.color))),
       },
       {
-        label: `Copy ${currentHex(entry)}`,
+        label: i18n.m.colour.copy(currentHex(entry)),
         icon: Copy,
         action: () => void copyText(currentHex(entry)),
       },
@@ -107,7 +114,7 @@
         ? ([
             'separator',
             {
-              label: 'Write with this colour',
+              label: i18n.m.colour.write,
               icon: PenLine,
               action: () => {
                 studio.choosePenColour(entryRgb(entry));
@@ -115,7 +122,7 @@
               },
             },
             {
-              label: 'Add to your pen colours',
+              label: i18n.m.colour.add,
               icon: Palette,
               disabled: studio.inkColours.includes(entryRgb(entry)),
               action: () => studio.addInkColours([entryRgb(entry)]),
@@ -135,7 +142,7 @@
 
   function editTheme() {
     if (theme.builtIn) {
-      const copy = { ...theme, name: `${theme.name} copy` };
+      const copy = { ...theme, name: i18n.m.colour.copyName(theme.name) };
       editor = { text: themeToToml(copy), theme: null };
     } else {
       editor = { text: themeToToml(theme), theme };
@@ -150,8 +157,13 @@
 
 <section class="space-y-5">
   <div class="space-y-2">
-    <div class="flex gap-1">
-      <select class="select select-sm min-w-0 flex-1" bind:value={themeId} aria-label="Theme">
+    <div class="flex flex-wrap justify-end gap-1">
+      <select
+        class="select select-sm min-w-0 flex-auto basis-full @[20rem]:basis-44"
+        bind:value={themeId}
+        title={theme.name}
+        aria-label={i18n.m.colour.theme}
+      >
         {#each BUILT_IN_GROUPS as group (group.label)}
           <optgroup label={group.label}>
             {#each group.themes as option (option.id)}
@@ -160,7 +172,7 @@
           </optgroup>
         {/each}
         {#if studio.customThemes.length}
-          <optgroup label="Yours">
+          <optgroup label={i18n.m.colour.yours}>
             {#each studio.customThemes as option (option.id)}
               <option value={option.id}>{option.name}</option>
             {/each}
@@ -169,24 +181,24 @@
       </select>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        title={theme.builtIn ? 'Copy and edit' : 'Edit theme'}
-        aria-label={theme.builtIn ? 'Copy and edit theme' : 'Edit theme'}
+        title={theme.builtIn ? i18n.m.colour.copyEdit : i18n.m.colour.edit}
+        aria-label={theme.builtIn ? i18n.m.colour.copyTheme : i18n.m.colour.edit}
         onclick={editTheme}
       >
         <Pencil size={16} />
       </button>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        title="New theme"
-        aria-label="New theme"
-        onclick={() => (editor = { text: THEME_TEMPLATE, theme: null })}
+        title={i18n.m.colour.create}
+        aria-label={i18n.m.colour.create}
+        onclick={() => (editor = { text: newThemeTemplate(), theme: null })}
       >
         <Plus size={16} />
       </button>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        title="Import theme file (TOML or JSON)"
-        aria-label="Import theme file"
+        title={i18n.m.colour.importHint}
+        aria-label={i18n.m.colour.import}
         onclick={() => importInput.click()}
       >
         <FileUp size={16} />
@@ -211,8 +223,8 @@
         ></span>
       {/each}
     </div>
-    <div class="flex items-center gap-2">
-      <div class="join" role="radiogroup" aria-label="Light and dark">
+    <div class="flex flex-wrap items-center gap-1">
+      <div class="join" role="radiogroup" aria-label={i18n.m.colour.lightness}>
         {#each INVERT_MODES as option (option.id)}
           <input
             type="radio"
@@ -226,25 +238,25 @@
         {/each}
       </div>
       <div class="flex-1"></div>
-      <button class="btn btn-primary btn-xs" onclick={applyTheme}>Apply</button>
+      <button class="btn btn-primary btn-xs" onclick={applyTheme}>{i18n.m.colour.apply}</button>
     </div>
   </div>
 
   <div>
     <div class="mb-1 flex items-center gap-1">
-      <h3 class="panel-heading mb-0 flex-1">Colours</h3>
+      <h3 class="panel-heading mb-0 flex-1">{i18n.m.panels.colour}</h3>
       <button
         class="btn btn-ghost btn-xs btn-square"
-        title="Swap light and dark of every colour"
-        aria-label="Swap light and dark of every colour"
+        title={i18n.m.colour.invertAll}
+        aria-label={i18n.m.colour.invertAll}
         onclick={invertAll}
       >
         <Contrast size={14} />
       </button>
       <button
         class="btn btn-ghost btn-xs btn-square"
-        title="Restore all original colours"
-        aria-label="Restore all original colours"
+        title={i18n.m.colour.restoreAll}
+        aria-label={i18n.m.colour.restoreAll}
         disabled={remapCount === 0}
         onclick={() => (studio.settings.color.remap = {})}
       >
@@ -258,11 +270,11 @@
           {@const isChanged = entry.key in studio.settings.color.remap}
           {@const isEditing = editing === entry.key}
           <li {@attach menu(() => entryMenu(entry))}>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1">
               <span
                 class="h-5 w-5 shrink-0 rounded border border-[var(--line)]"
                 style:background={rgbHex(entry.color)}
-                title={`Original ${rgbHex(entry.color)}`}
+                title={i18n.m.colour.original(rgbHex(entry.color))}
               ></span>
               <span class="muted" aria-hidden="true">→</span>
               <button
@@ -271,16 +283,18 @@
                   isEditing ? 'border-primary ring-1 ring-primary' : 'border-[var(--line)]',
                 ]}
                 style:background={currentHex(entry)}
-                aria-label={`Change ${rgbHex(entry.color)}`}
+                aria-label={i18n.m.colour.changeHex(rgbHex(entry.color))}
                 aria-expanded={isEditing}
                 onclick={() => (editing = isEditing ? null : entry.key)}
               ></button>
               <code class="flex-1">{currentHex(entry)}</code>
-              <span class="muted tabular-nums" title="Uses">{entry.count}</span>
+              <span class="muted tabular-nums" title={i18n.m.colour.uses}
+                >{entry.count.toLocaleString(i18n.locale)}</span
+              >
               <button
                 class={['btn btn-ghost btn-xs btn-square', !isChanged && 'invisible']}
-                aria-label="Restore original colour"
-                title="Restore original colour"
+                aria-label={i18n.m.colour.restore}
+                title={i18n.m.colour.restore}
                 onclick={() => delete studio.settings.color.remap[entry.key]}
               >
                 <RotateCcw size={14} />
@@ -305,7 +319,7 @@
                   {/each}
                 </div>
                 <label class="mt-2 flex items-center gap-2">
-                  Any colour
+                  {i18n.m.colour.any}
                   <input
                     type="color"
                     class="h-6 w-10 cursor-pointer rounded border border-[var(--line)] bg-transparent p-0"

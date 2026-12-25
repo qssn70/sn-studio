@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { Circle, Pause, Play, Square, X } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import type { ObjectGeometry } from '../lib/geometry/objects';
@@ -22,7 +23,7 @@
   let preview: HTMLCanvasElement;
   let videoCanvas: HTMLCanvasElement;
   let loading = $state(true);
-  let error = $state('');
+  let error = $state<(() => string) | null>(null);
   let playing = $state(false);
   let time = $state(0);
   let speed = $state(8);
@@ -55,7 +56,7 @@
 
   async function load() {
     if (!current) {
-      error = 'No page is open.';
+      error = () => i18n.m.replay.empty;
       loading = false;
       return;
     }
@@ -86,7 +87,7 @@
       loading = false;
       draw(preview, time);
     } catch (caught) {
-      error = `Could not prepare the replay: ${(caught as Error).message}`;
+      error = () => i18n.m.replay.failed((caught as Error).message);
       loading = false;
     }
   }
@@ -194,15 +195,15 @@
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
   <div class="modal-box flex max-h-[95vh] w-auto max-w-[95vw] flex-col">
     <div class="mb-3 flex items-center justify-between gap-4">
-      <h2 class="text-lg font-semibold">
-        Replay
+      <h2 class="text-lg font-semibold [overflow-wrap:anywhere]">
+        {i18n.m.app.replay}
         {#if current}<span class="muted font-normal"
-            >{current.open.fileName} · page {current.page.number}</span
+            >{i18n.m.replay.title(current.open.fileName, current.page.number)}</span
           >{/if}
       </h2>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        aria-label="Close"
+        aria-label={i18n.m.app.close}
         onclick={() => dialog.close()}
       >
         <X size={18} />
@@ -210,7 +211,7 @@
     </div>
 
     {#if error}
-      <p class="text-error">{error}</p>
+      <p class="text-error">{error()}</p>
     {/if}
     <div class="grid min-h-0 place-items-center">
       <canvas
@@ -221,7 +222,7 @@
       ></canvas>
       {#if loading}
         <div class="fades-in-when-slow my-20">
-          <StarSpinner label="Preparing the replay" />
+          <StarSpinner label={i18n.m.replay.preparing} />
         </div>
       {/if}
     </div>
@@ -232,7 +233,7 @@
         {#if playing}
           <button
             class="btn btn-sm btn-square"
-            aria-label="Pause"
+            aria-label={i18n.m.replay.pause}
             onclick={pause}
             disabled={recording}
           >
@@ -241,7 +242,7 @@
         {:else}
           <button
             class="btn btn-sm btn-square btn-primary"
-            aria-label="Play"
+            aria-label={i18n.m.replay.play}
             onclick={play}
             disabled={recording}
           >
@@ -257,7 +258,7 @@
           value={time}
           oninput={(event) => scrub(event.currentTarget.valueAsNumber)}
           disabled={recording}
-          aria-label="Replay position"
+          aria-label={i18n.m.replay.position}
         />
         <span class="muted shrink-0 text-right tabular-nums"
           >{clock(time)} / {clock(timeline.duration)}</span
@@ -266,7 +267,7 @@
           class="select select-sm w-20"
           bind:value={speed}
           disabled={recording}
-          aria-label="Speed"
+          aria-label={i18n.m.replay.speed}
         >
           {#each SPEEDS as choice (choice)}
             <option value={choice}>{choice}×</option>
@@ -274,36 +275,42 @@
         </select>
       </div>
       <p class="muted mt-1">
-        {timeline.entries.length} items in the order they were written. Pauses longer than
-        {(MAX_PAUSE_MS / 1000).toFixed(1)} s are shortened.
+        {i18n.m.replay.summary(timeline.entries.length, i18n.decimal(MAX_PAUSE_MS / 1000, 1))}
       </p>
 
       <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
         {#if supportedVideoType}
-          <span>Video</span>
-          <select class="select select-sm w-24" bind:value={videoHeight} disabled={recording}>
+          <span>{i18n.m.replay.video}</span>
+          <select
+            aria-label={i18n.m.replay.resolution}
+            class="select select-sm w-24"
+            bind:value={videoHeight}
+            disabled={recording}
+          >
             {#each VIDEO_HEIGHTS as height (height)}
               <option value={height}>{height}p</option>
             {/each}
           </select>
-          <span class="muted">{videoLength} at {speed}×, recorded in real time</span>
+          <span class="muted">{i18n.m.replay.duration(videoLength, speed)}</span>
           <div class="flex-1"></div>
           {#if recording}
             <progress class="progress progress-error w-24" value={recordProgress} max="1"
             ></progress>
-            <button class="btn btn-sm" onclick={stopRecording}><Square size={16} /> Stop</button>
+            <button class="btn btn-sm" onclick={stopRecording}
+              ><Square size={16} /> {i18n.m.replay.stop}</button
+            >
           {:else}
             <button class="btn btn-sm btn-error" onclick={record}
-              ><Circle size={16} /> Record</button
+              ><Circle size={16} /> {i18n.m.replay.record}</button
             >
           {/if}
         {:else}
-          <span class="muted">This browser cannot record video from a canvas.</span>
+          <span class="muted">{i18n.m.replay.unsupported}</span>
         {/if}
       </div>
     {/if}
   </div>
   <form method="dialog" class="modal-backdrop">
-    <button disabled={recording}>close</button>
+    <button disabled={recording}>{i18n.m.app.close}</button>
   </form>
 </dialog>

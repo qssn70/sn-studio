@@ -1,16 +1,17 @@
 /**
  * What is in the open notes: pen groups for the filter panel and colours for the palette panel.
  */
+import { i18n } from '../i18n.svelte';
 import { ObjectKind, pagePoints, type Note, type PageObject } from '../format/note';
 import { parseRichText } from '../format/richText';
 import { argbToRgba, remapKey, rgbHex, type ColorRole, type Rgba } from './color';
 import { groupKey, widthMm } from './settings';
 import { customFontRef } from '../render/fonts';
 import {
-  groupLabel,
+  localizedGroupLabel,
   isPenStroke,
   ITEM_KINDS,
-  KIND_NAMES,
+  localizedKindName,
   storedGridColor,
   storedPageColor,
 } from '../render/scene';
@@ -37,7 +38,7 @@ export function noteFonts(notes: Note[]): { key: string; name: string }[] {
   }
   return [...found.entries()]
     .map(([key, name]) => ({ key, name }))
-    .sort((first, second) => first.name.localeCompare(second.name));
+    .sort((first, second) => first.name.localeCompare(second.name, i18n.locale));
 }
 
 export interface PenGroup {
@@ -77,9 +78,9 @@ export function penGroups(notes: Note[]): PenGroup[] {
         }
         groups.set(key, {
           key,
-          label: groupLabel(object),
+          label: localizedGroupLabel(object),
           kind: object.kind,
-          kindName: KIND_NAMES[object.kind] ?? `Kind ${object.kind}`,
+          kindName: localizedKindName(object.kind),
           argb: object.argb,
           widthMm: widthMm(object),
           lineStyle: object.lineStyle,
@@ -182,7 +183,7 @@ export function recordings(note: Note): RecordingInfo[] {
       const relativePath = object.resource?.relativePath?.replace(/^\/+/, '');
       return {
         uuid: object.uuid,
-        title: object.resource?.title ?? 'Recording',
+        title: object.resource?.title ?? i18n.m.kinds.recording,
         durationMs: object.resource?.audioDuration ?? null,
         path: relativePath ? `resource/data/${relativePath}` : null,
         transcript: object.transcript,
@@ -194,12 +195,24 @@ export function recordings(note: Note): RecordingInfo[] {
 
 /** Plural labels for the filter and info panels. */
 export const ITEM_NAMES: Record<number, string> = {
-  [ObjectKind.Text]: 'Text boxes',
-  [ObjectKind.Sticker]: 'Stickers',
-  [ObjectKind.Table]: 'Tables',
-  [ObjectKind.Tag]: 'Tags',
-  [ObjectKind.Tape]: 'Tape',
-  [ObjectKind.Excerpt]: 'Excerpts',
+  get [ObjectKind.Text]() {
+    return i18n.m.items.text;
+  },
+  get [ObjectKind.Sticker]() {
+    return i18n.m.items.sticker;
+  },
+  get [ObjectKind.Table]() {
+    return i18n.m.items.table;
+  },
+  get [ObjectKind.Tag]() {
+    return i18n.m.items.tag;
+  },
+  get [ObjectKind.Tape]() {
+    return i18n.m.items.tape;
+  },
+  get [ObjectKind.Excerpt]() {
+    return i18n.m.items.excerpt;
+  },
 };
 
 /** Live page items of each kind in the notes, for the filter panel. */
@@ -242,7 +255,7 @@ export function summarise(note: Note): NoteSummary {
       else if (isPenStroke(object)) {
         strokes++;
         points += pagePoints(object).length;
-        const name = KIND_NAMES[object.kind] ?? `Kind ${object.kind}`;
+        const name = localizedKindName(object.kind);
         byKind.set(name, (byKind.get(name) ?? 0) + 1);
       }
     }

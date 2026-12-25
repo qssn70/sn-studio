@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { ChevronDown, ChevronRight } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import { argbHex, argbToRgba, rgbHex } from '../lib/edit/color';
@@ -19,12 +20,12 @@
     count: number;
   }
 
-  const ERASED_MODES: { mode: ErasedMode; label: string }[] = [
-    { mode: 'hide', label: 'Hide' },
-    { mode: 'show', label: 'Show' },
-    { mode: 'highlight', label: 'In red' },
-  ];
-  const LINE_STYLE_NAMES = ['', 'dashed', 'dotted'];
+  const ERASED_MODES: { mode: ErasedMode; label: string }[] = $derived([
+    { mode: 'hide', label: i18n.m.filter.hide },
+    { mode: 'show', label: i18n.m.filter.show },
+    { mode: 'highlight', label: i18n.m.filter.red },
+  ]);
+  const LINE_STYLE_NAMES = $derived(['', i18n.m.filter.dashed, i18n.m.filter.dotted]);
 
   let expanded = $state<Record<number, boolean>>({});
   const hasPdfPages = $derived(
@@ -99,7 +100,7 @@
   }
 
   function widthLabel(group: PenGroup): string {
-    return [`${group.widthMm.toFixed(2)} mm`, LINE_STYLE_NAMES[group.lineStyle] ?? '']
+    return [`${i18n.decimal(group.widthMm, 2)} mm`, LINE_STYLE_NAMES[group.lineStyle] ?? '']
       .join(' ')
       .trim();
   }
@@ -107,14 +108,14 @@
 
 <section class="space-y-4">
   <div>
-    <h3 class="panel-heading">Page</h3>
+    <h3 class="panel-heading">{i18n.m.panels.page}</h3>
     <label class="flex cursor-pointer items-center gap-2 py-1">
       <input
         type="checkbox"
         class="toggle toggle-sm toggle-primary"
         bind:checked={studio.settings.show.pageColor}
       />
-      Page colour
+      {i18n.m.filter.pageColour}
     </label>
     <label class="flex cursor-pointer items-center gap-2 py-1">
       <input
@@ -122,7 +123,7 @@
         class="toggle toggle-sm toggle-primary"
         bind:checked={studio.settings.show.template}
       />
-      Template
+      {i18n.m.colour.grid}
     </label>
     {#if hasPdfPages}
       <label class="flex cursor-pointer items-center gap-2 py-1">
@@ -131,7 +132,7 @@
           class="toggle toggle-sm toggle-primary"
           bind:checked={studio.settings.show.pdf}
         />
-        PDF pages
+        {i18n.m.filter.pdf}
       </label>
     {/if}
     <label class="flex cursor-pointer items-center gap-2 py-1">
@@ -140,7 +141,7 @@
         class="toggle toggle-sm toggle-primary"
         bind:checked={studio.settings.show.images}
       />
-      Pictures
+      {i18n.m.filter.pictures}
     </label>
     {#each items as item (item.kind)}
       <label class="flex cursor-pointer items-center gap-2 py-1">
@@ -151,14 +152,15 @@
           onchange={(event) => setKindShown(item.kind, event.currentTarget.checked)}
         />
         <span class="flex-1">{item.name}</span>
-        <span class="muted tabular-nums">{item.count}</span>
+        <span class="muted tabular-nums">{item.count.toLocaleString(i18n.locale)}</span>
       </label>
     {/each}
   </div>
 
   <div>
-    <h3 class="panel-heading" title="Strokes removed with the eraser stay in the file">
-      Erased ink <span class="normal-case">({erasedCount})</span>
+    <h3 class="panel-heading" title={i18n.m.filter.erasedHint}>
+      {i18n.m.filter.erased}
+      <span class="normal-case">({erasedCount.toLocaleString(i18n.locale)})</span>
     </h3>
     <div class="join w-full">
       {#each ERASED_MODES as option (option.mode)}
@@ -175,7 +177,7 @@
   </div>
 
   <div>
-    <h3 class="panel-heading">Pens</h3>
+    <h3 class="panel-heading">{i18n.m.filter.pens}</h3>
     <ul class="space-y-1">
       {#each tree as kind (kind.kind)}
         {@const kindShown = isKindShown(kind.kind)}
@@ -183,7 +185,9 @@
           <div class="flex items-center gap-1">
             <button
               class="btn btn-ghost btn-xs btn-square"
-              aria-label={expanded[kind.kind] ? `Collapse ${kind.name}` : `Expand ${kind.name}`}
+              aria-label={expanded[kind.kind]
+                ? i18n.m.filter.collapse(kind.name)
+                : i18n.m.filter.expand(kind.name)}
               aria-expanded={!!expanded[kind.kind]}
               onclick={() => (expanded[kind.kind] = !expanded[kind.kind])}
             >
@@ -199,7 +203,7 @@
                 onchange={(event) => setKindShown(kind.kind, event.currentTarget.checked)}
               />
               <span class="flex-1 font-medium">{kind.name}</span>
-              <span class="muted tabular-nums">{kind.count}</span>
+              <span class="muted tabular-nums">{kind.count.toLocaleString(i18n.locale)}</span>
             </label>
           </div>
           {#if expanded[kind.kind]}
@@ -221,7 +225,9 @@
                       style:background={swatch(colour.argb)}
                     ></span>
                     <code class="flex-1">{argbHex(colour.argb)}</code>
-                    <span class="muted tabular-nums">{colour.count}</span>
+                    <span class="muted tabular-nums"
+                      >{colour.count.toLocaleString(i18n.locale)}</span
+                    >
                   </label>
                   {#if colour.groups.length > 1}
                     <ul class="ml-6 mt-1 space-y-0.5">
@@ -236,7 +242,9 @@
                                 setGroupsShown([group], event.currentTarget.checked)}
                             />
                             <span class="flex-1">{widthLabel(group)}</span>
-                            <span class="muted tabular-nums">{group.count}</span>
+                            <span class="muted tabular-nums"
+                              >{group.count.toLocaleString(i18n.locale)}</span
+                            >
                           </label>
                         </li>
                       {/each}
@@ -261,7 +269,7 @@
           studio.settings.hiddenGroups = [];
         }}
       >
-        Show every pen
+        {i18n.m.filter.all}
       </button>
     {/if}
   </div>

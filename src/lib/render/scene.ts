@@ -3,6 +3,8 @@
  * template choice and cropping have been applied. The canvas, PDF and SVG back ends all draw
  * from this list, so every output shows the same thing.
  */
+import type { Messages } from '../locales/en';
+import { i18n } from '../i18n.svelte';
 import {
   ObjectKind,
   paintOrder,
@@ -309,6 +311,45 @@ function templateOps(
   return [
     { kind: 'lines', segments: new Float32Array(segments), width: TEMPLATE_LINE_WIDTH, color },
   ];
+}
+
+// Localised names are for the editor only. JSON and SVG use the stable English names above.
+const KIND_KEYS = {
+  [ObjectKind.Ballpoint]: 'ballpoint',
+  [ObjectKind.Fountain]: 'fountain',
+  [ObjectKind.Pencil]: 'pencil',
+  [ObjectKind.Calligraphy]: 'calligraphy',
+  [ObjectKind.SoftPaint]: 'softPaint',
+  [ObjectKind.Highlighter]: 'highlighter',
+  [ObjectKind.Image]: 'image',
+  [ObjectKind.Shape]: 'shape',
+  [ObjectKind.Text]: 'text',
+  [ObjectKind.Sticker]: 'sticker',
+  [ObjectKind.Table]: 'table',
+  [ObjectKind.Tag]: 'tag',
+  [ObjectKind.Tape]: 'tape',
+  [ObjectKind.Excerpt]: 'excerpt',
+  [ObjectKind.Recording]: 'recording',
+  [ObjectKind.Overflow]: 'overflow',
+} as const satisfies Record<ObjectKind, keyof Messages['kinds']>;
+
+export function localizedKindName(kind: number): string {
+  const key = KIND_KEYS[kind as ObjectKind];
+  return key ? i18n.m.kinds[key] : i18n.m.kinds.unknown(kind);
+}
+
+export function localizedGroupLabel(object: PageObject): string {
+  const style =
+    ['', i18n.m.filter.dashed, i18n.m.filter.dotted][object.lineStyle] ??
+    i18n.m.kinds.style(object.lineStyle);
+  return [
+    localizedKindName(object.kind),
+    argbHex(object.argb),
+    `${i18n.decimal(widthMm(object), 2)} mm`,
+    style,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 const LINE_STYLE_NAMES = ['', 'dashed', 'dotted'];

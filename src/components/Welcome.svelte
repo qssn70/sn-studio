@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { i18n } from '../lib/i18n.svelte';
   import { FolderOpen, History, Trash2, Undo2, X } from '@lucide/svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
-  import { APP_NAME } from '../lib/brand';
   import { recent, type RecentNotebook } from '../lib/recent.svelte';
 
   let { onOpen, dragging }: { onOpen: () => void; dragging: boolean } = $props();
@@ -80,11 +80,11 @@
     const date = new Date(ms);
     const startOfToday = new Date().setHours(0, 0, 0, 0);
     if (ms >= startOfToday) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
     }
-    if (ms >= startOfToday - MS_PER_DAY) return 'yesterday';
+    if (ms >= startOfToday - MS_PER_DAY) return i18n.m.welcome.yesterday;
     const isThisYear = date.getFullYear() === new Date().getFullYear();
-    return date.toLocaleDateString([], {
+    return date.toLocaleDateString(i18n.locale, {
       day: 'numeric',
       month: 'short',
       year: isThisYear ? undefined : 'numeric',
@@ -101,26 +101,26 @@
     const hasKept = notebook.keptAt !== null;
     return [
       {
-        label: 'Open',
+        label: i18n.m.welcome.open,
         icon: FolderOpen,
         disabled: !notebook.hasOpenedFile,
         action: () => void recent.open(notebook.id, 'opened'),
       },
       {
-        label: hasKept ? `Open with edits from ${when(notebook.keptAt ?? 0)}` : 'No kept edits',
+        label: hasKept ? i18n.m.welcome.kept(when(notebook.keptAt ?? 0)) : i18n.m.welcome.noEdits,
         icon: History,
         disabled: !hasKept,
         action: () => void recent.open(notebook.id, 'kept'),
       },
       {
-        label: 'Discard kept edits',
+        label: i18n.m.welcome.discard,
         icon: Undo2,
         disabled: !hasKept,
         action: () => void recent.discardKept(notebook.id),
       },
       'separator',
       {
-        label: 'Forget',
+        label: i18n.m.welcome.forget,
         icon: Trash2,
         danger: true,
         action: () => void recent.forget(notebook.id),
@@ -140,49 +140,6 @@
   const shelfBooks = $derived(
     showsAllBooks ? recent.notebooks : recent.notebooks.slice(0, SHELF_PREVIEW_COUNT),
   );
-
-  function pages(notebook: RecentNotebook): string {
-    return `${notebook.pageCount} page${notebook.pageCount === 1 ? '' : 's'}`;
-  }
-
-  const abilityGroups = [
-    {
-      title: 'Recolour',
-      items: [
-        'Change any ink or page colour',
-        'Apply one of 30 colour themes',
-        'Import your own theme files',
-        'Pictures keep their own colours',
-      ],
-    },
-    {
-      title: 'Leave things out',
-      items: [
-        'Hide highlighters or a single pen',
-        'Hide the dots, lines or pictures',
-        'Show erased ink in red',
-        'Crop pages to the writing',
-      ],
-    },
-    {
-      title: 'Write and arrange',
-      items: [
-        "Write with the app's six pens",
-        'Erase, reorder and delete pages',
-        'Combine several notebooks',
-        'Save back to .note for StarNote',
-      ],
-    },
-    {
-      title: 'Print and export',
-      items: [
-        'Print on any paper size',
-        'Greyscale or black ink',
-        'PDF, PNG, layered SVG or JSON',
-        'Replay a page as a video',
-      ],
-    },
-  ];
 </script>
 
 <section class="desk">
@@ -208,28 +165,29 @@
     <!-- The sheet is dotted paper, like a StarNote page, and every line of text sits on its grid. -->
     <div class={['sheet', dragging && 'is-target']}>
       <div class="intro">
-        <h2>An unofficial studio for your StarNote notebooks</h2>
+        <h2>{i18n.m.welcome.title}</h2>
         <p class="muted">
-          Export a notebook from StarNote as a .note file and drop it on this page. Your notes stay
-          in this browser: nothing is uploaded, and after one visit the app works offline.
+          {i18n.m.welcome.intro}
         </p>
       </div>
       <div class="library">
         {#if hasShelf}
           <section aria-labelledby="recent-heading">
             <div class="shelf-heading">
-              <h3 id="recent-heading">Recent notebooks</h3>
+              <h3 id="recent-heading">{i18n.m.welcome.recent}</h3>
               <span class="shelf-actions">
                 {#if hasHiddenBooks}
                   <button
                     class="btn btn-ghost btn-sm"
                     onclick={() => (showsAllBooks = !showsAllBooks)}
                   >
-                    {showsAllBooks ? 'Show fewer' : `Show all ${recent.notebooks.length}`}
+                    {showsAllBooks
+                      ? i18n.m.welcome.fewer
+                      : i18n.m.welcome.all(recent.notebooks.length)}
                   </button>
                 {/if}
                 <button class="btn btn-ghost btn-sm" onclick={() => recent.forgetAll()}>
-                  Forget all
+                  {i18n.m.welcome.forgetAll}
                 </button>
               </span>
             </div>
@@ -240,7 +198,7 @@
                 <li class="book" {@attach menu(() => bookMenu(notebook))}>
                   <button
                     class="book-open"
-                    title={`Open ${notebook.fileName}, ${pages(notebook)}`}
+                    title={i18n.m.welcome.openBook(notebook.fileName, notebook.pageCount)}
                     onclick={() =>
                       recent.open(notebook.id, notebook.hasOpenedFile ? 'opened' : 'kept')}
                   >
@@ -251,8 +209,8 @@
                     {#if notebook.hasOpenedFile}
                       <span class="meta muted">{when(notebook.openedAt)}</span>
                     {:else}
-                      <span class="meta muted" title="Autosaved in this browser">
-                        Saved {when(notebook.keptAt ?? notebook.openedAt)}
+                      <span class="meta muted" title={i18n.m.welcome.autosaved}>
+                        {i18n.m.welcome.saved(when(notebook.keptAt ?? notebook.openedAt))}
                       </span>
                     {/if}
                   </button>
@@ -260,8 +218,8 @@
                   <span class="cover-controls">
                     <button
                       class="forget btn btn-circle btn-xs"
-                      title="Forget this notebook"
-                      aria-label={`Forget ${notebook.fileName}`}
+                      title={i18n.m.welcome.forgetOne}
+                      aria-label={i18n.m.welcome.forgetBook(notebook.fileName)}
                       onclick={() => recent.forget(notebook.id)}
                     >
                       <X size={12} />
@@ -270,15 +228,15 @@
                       <span class="kept">
                         <button
                           class="btn btn-primary btn-sm"
-                          title={`Open the copy autosave kept in this browser, ${when(notebook.keptAt ?? 0)}`}
+                          title={i18n.m.welcome.openCopy(when(notebook.keptAt ?? 0))}
                           onclick={() => recent.open(notebook.id, 'kept')}
                         >
-                          With edits
+                          {i18n.m.welcome.withEdits}
                         </button>
                         <button
                           class="btn btn-square btn-sm"
-                          title="Discard the copy with edits; the notebook stays in the list"
-                          aria-label={`Discard the copy of ${notebook.fileName} with edits`}
+                          title={i18n.m.welcome.discardHint}
+                          aria-label={i18n.m.welcome.discardCopy(notebook.fileName)}
                           onclick={() => recent.discardKept(notebook.id)}
                         >
                           <Undo2 size={14} />
@@ -290,17 +248,17 @@
               {/each}
             </ul>
           </section>
-          <button class="btn btn-primary open" onclick={onOpen}>Choose .note files</button>
+          <button class="btn btn-primary open" onclick={onOpen}>{i18n.m.welcome.choose}</button>
         {:else}
           <div class="drop">
-            <p class="muted">Drop .note files anywhere on this page, or</p>
-            <button class="btn btn-primary open" onclick={onOpen}>Choose .note files</button>
+            <p class="muted">{i18n.m.welcome.drop}</p>
+            <button class="btn btn-primary open" onclick={onOpen}>{i18n.m.welcome.choose}</button>
           </div>
         {/if}
       </div>
       <div class="about">
-        <section class="abilities" aria-label="What it does">
-          {#each abilityGroups as group (group.title)}
+        <section class="abilities" aria-label={i18n.m.welcome.abilities}>
+          {#each i18n.m.welcome.groups as group (group.title)}
             <div>
               <h3>{group.title}</h3>
               <ul>
@@ -322,13 +280,13 @@
                 void recent.setRemember(event.currentTarget.checked);
               }}
             />
-            <span class="muted">Remember notebooks opened here</span>
+            <span class="muted">{i18n.m.welcome.remember}</span>
           </label>
         {/if}
       </div>
     </div>
     <p class="muted disclaimer">
-      <span>{APP_NAME} is not made by or affiliated with the makers of StarNote.</span>
+      <span>{i18n.m.welcome.disclaimer}</span>
     </p>
   </div>
 </section>
@@ -391,6 +349,7 @@
   .column {
     position: relative;
     width: min(100%, 84rem);
+    min-width: 0;
   }
 
   .sheet {
@@ -406,6 +365,7 @@
     font-size: 1.125rem;
     line-height: var(--row);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'intro' 'library' 'abilities';
     gap: calc(var(--row) * 2);
     align-items: start;
@@ -457,6 +417,7 @@
     font-weight: 650;
     letter-spacing: -0.02em;
     text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 
   p {
@@ -520,7 +481,7 @@
 
   .abilities {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
     gap: var(--row) calc(var(--row) * 1.5);
   }
 
@@ -657,7 +618,7 @@
 
   .kept .btn-primary {
     flex: 1;
-    padding-inline: 0.5rem;
+    padding-inline: 0.25rem;
   }
 
   .forget {
@@ -696,6 +657,14 @@
   }
 
   @media (max-width: 40rem) {
+    .drop {
+      padding-inline: 0.5rem;
+    }
+
+    .open {
+      padding-inline: 0.75rem;
+    }
+
     .sheet {
       padding: var(--row) var(--row) calc(var(--row) * 3);
     }

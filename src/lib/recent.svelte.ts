@@ -5,6 +5,7 @@
  * the browser. Remembering opened notebooks can be turned off; copies kept by autosave are kept
  * until they are opened or discarded.
  */
+import { i18n } from './i18n.svelte';
 import { APP_SLUG } from './brand';
 import { exportPages } from './export';
 import type { OpenNote } from './render/scene';
@@ -51,7 +52,7 @@ function openDatabase(): Promise<IDBDatabase> {
       opening.result.createObjectStore(FILES);
     };
     opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error ?? new Error('IndexedDB could not be opened'));
+    opening.onerror = () => reject(opening.error ?? new Error(i18n.m.errors.dbOpen));
   });
   return database;
 }
@@ -67,8 +68,8 @@ async function transact<T>(
     const transaction = db.transaction(stores, mode);
     const request = work(transaction);
     transaction.oncomplete = () => resolve(request ? request.result : undefined);
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB request failed'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB request aborted'));
+    transaction.onerror = () => reject(transaction.error ?? new Error(i18n.m.errors.dbFailed));
+    transaction.onabort = () => reject(transaction.error ?? new Error(i18n.m.errors.dbAborted));
   });
 }
 
@@ -108,7 +109,7 @@ class RecentNotebooks {
       );
       this.notebooks = (stored ?? []).sort((first, second) => second.openedAt - first.openedAt);
     } catch (error) {
-      this.fail('read the recent notebooks', error);
+      studio.report('error', () => i18n.m.recent.list((error as Error).message));
     }
   }
 
@@ -135,7 +136,9 @@ class RecentNotebooks {
         this.replace(entry);
         setTimeout(() => void this.drawCover(open, id), COVER_DELAY_MS);
       } catch (error) {
-        this.fail(`remember ${open.fileName}`, error);
+        studio.report('error', () =>
+          i18n.m.recent.remember((error as Error).message, open.fileName),
+        );
       }
     }
     await this.trim();
@@ -143,7 +146,7 @@ class RecentNotebooks {
 
   /** Keep the notebook with its edits (a whole `.note` file), as autosave does here. */
   async keep(open: OpenNote, file: Uint8Array): Promise<void> {
-    if (!this.isAvailable) throw new Error('this browser has no storage for pages (IndexedDB)');
+    if (!this.isAvailable) throw new Error(i18n.m.recent.noStorage);
     const id = notebookId(open);
     const existing = this.notebooks.find((notebook) => notebook.id === id);
     const entry: RecentNotebook = existing
@@ -184,11 +187,11 @@ class RecentNotebooks {
         transaction.objectStore(FILES).get(fileKey(entry.id, copy)),
       );
     } catch (error) {
-      this.fail(`read ${entry.fileName}`, error);
+      studio.report('error', () => i18n.m.recent.read((error as Error).message, entry.fileName));
       return [];
     }
     if (!bytes) {
-      studio.report('error', `${entry.fileName} is no longer kept in this browser.`);
+      studio.report('error', () => i18n.m.recent.gone(entry.fileName));
       await this.forget(entry.id);
       return [];
     }
@@ -210,7 +213,7 @@ class RecentNotebooks {
       });
       this.replace(updated);
     } catch (error) {
-      this.fail(`discard the kept copy of ${entry.fileName}`, error);
+      studio.report('error', () => i18n.m.recent.discard((error as Error).message, entry.fileName));
     }
   }
 
@@ -224,7 +227,7 @@ class RecentNotebooks {
       this.notebooks = this.notebooks.filter((notebook) => notebook.id !== id);
       this.dropCoverUrl(id);
     } catch (error) {
-      this.fail('forget the notebook', error);
+      studio.report('error', () => i18n.m.recent.forget((error as Error).message));
     }
   }
 
@@ -258,7 +261,9 @@ class RecentNotebooks {
         });
         this.replace(updated);
       } catch (error) {
-        this.fail(`forget ${notebook.fileName}`, error);
+        studio.report('error', () =>
+          i18n.m.recent.forgetFile((error as Error).message, notebook.fileName),
+        );
       }
     }
   }
@@ -322,10 +327,6 @@ class RecentNotebooks {
     const url = this.coverUrls.get(id);
     if (url) URL.revokeObjectURL(url);
     this.coverUrls.delete(id);
-  }
-
-  private fail(action: string, error: unknown): void {
-    studio.report('error', `Could not ${action} in this browser: ${(error as Error).message}`);
   }
 }
 

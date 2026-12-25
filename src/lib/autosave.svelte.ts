@@ -38,7 +38,7 @@ export interface NoteAutosave {
   isSaving: boolean;
   error: string | null;
   /** What the last save could not keep, such as colours stored where this app does not write. */
-  problems: string[];
+  problems: (() => string)[];
 }
 
 function storedInterval(): number {

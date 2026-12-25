@@ -1,8 +1,8 @@
 /**
  * Text boxes and tag labels as draw operations, and their line layout.
  *
- * Layout follows Android's `StaticLayout`, which the app uses: lines wrap at spaces to the box
- * width (a word longer than the line is split between characters), a line is as tall as the
+ * Layout follows Android's `StaticLayout`, which the app uses: lines wrap at spaces and between CJK
+ * characters (overlong words split between characters), a line is as tall as the
  * largest ascent plus descent of its fonts, every line but the last is stretched by the spacing
  * multiplier, and font padding adds the font's bounding box above the first line and below the
  * last. Widths come from a `measure` function so every back end can share one layout.
@@ -58,42 +58,56 @@ const STRIKE_HEIGHT = 0.25;
 /** Advance width of `text` set in `font`, in ems. */
 export type MeasureEm = (text: string, font: FontChoice) => number;
 
-/** Pieces a line may break between: a word with the spaces after it. */
-interface Piece {
-  run: StyledRun;
-  word: string;
-  spaces: string;
-}
-
-function pieces(runs: StyledRun[]): Piece[] {
-  const result: Piece[] = [];
-  for (const run of runs) {
-    for (const match of run.text.matchAll(/([^ ]*)( *)/g)) {
-      if (match[0] === '') continue;
-      result.push({ run, word: match[1], spaces: match[2] });
-    }
-  }
-  return result;
-}
-
 interface Fragment {
   run: StyledRun;
   text: string;
 }
 
-/** Split a word that does not fit on a line of its own, between characters. */
-function splitWord(piece: Piece, maxWidth: number, width: (text: string) => number): Fragment[] {
-  const fragments: Fragment[] = [];
-  let current = '';
-  for (const character of piece.word) {
-    if (current && width(current + character) > maxWidth) {
-      fragments.push({ run: piece.run, text: current });
-      current = '';
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
+const CJK_SYMBOLS = /[\u3001-\u303f\uff01-\uff65]/u;
+const OPENING = '（《〈【「『“‘([{';
+const CLOSING = '，。、；：！？）》〉】」』”·…—';
+const LATIN_PUNCTUATION = '’,.;:!?)]}';
+// Keep combining marks (e.g. kana voicing marks) with their base character.
+const CHARACTER_WITH_MARKS = /.\p{M}*/gsu;
+const TRAILING_SPACES = /[ \u3000]+$/;
+
+/** Keep a word or CJK character with its punctuation, even across a change of style. */
+function* pieces(runs: StyledRun[]): Generator<Fragment[]> {
+  // Preserve space and style boundaries for ordinary Latin text.
+  if (!runs.some((run) => CJK.test(run.text) || CJK_SYMBOLS.test(run.text))) {
+    for (const run of runs) {
+      for (const [text] of run.text.matchAll(/[^ \u3000]+[ \u3000]*|[ \u3000]+/g)) {
+        yield [{ run, text }];
+      }
     }
-    current += character;
+    return;
   }
-  fragments.push({ run: piece.run, text: current + piece.spaces });
-  return fragments;
+
+  let piece: Fragment[] = [];
+  let afterOpening = false;
+  let breakAfter = false;
+  for (const run of runs) {
+    for (const [character] of run.text.matchAll(CHARACTER_WITH_MARKS)) {
+      const space = character === ' ' || character === '\u3000';
+      const cjk = CJK.test(character);
+      const opening = OPENING.includes(character);
+      const latinPunctuation = LATIN_PUNCTUATION.includes(character);
+      const closing = CLOSING.includes(character) || latinPunctuation;
+      const boundary = breakAfter || cjk || opening;
+      if (piece.length && boundary && !afterOpening && !space && !closing) {
+        yield piece;
+        piece = [];
+      }
+      const last = piece.at(-1);
+      if (last?.run === run) last.text += character;
+      else piece.push({ run, text: character });
+      // Punctuation inside a word or number (it’s, 3.14) does not introduce a break.
+      if (!latinPunctuation) breakAfter = space || cjk || closing;
+      afterOpening = opening;
+    }
+  }
+  if (piece.length) yield piece;
 }
 
 /** Greedy line filling: each line holds fragments in order. */
@@ -101,25 +115,48 @@ function wrap(paragraph: TextParagraph, maxWidth: number, measure: (fragment: Fr
   const lines: Fragment[][] = [];
   let line: Fragment[] = [];
   let lineWidth = 0;
-  const widthOf = (run: StyledRun) => (text: string) => measure({ run, text });
+  function finishLine() {
+    lines.push(line);
+    line = [];
+    lineWidth = 0;
+  }
   for (const piece of pieces(paragraph.runs)) {
-    const wordWidth = measure({ run: piece.run, text: piece.word });
-    const fitsHere = lineWidth + wordWidth <= maxWidth;
-    if (!fitsHere && line.length > 0) {
-      lines.push(line);
-      line = [];
-      lineWidth = 0;
+    // Trailing spaces advance the next word, but need not fit on this line.
+    let advance = 0;
+    let wordWidth = 0;
+    for (const fragment of piece) {
+      const width = measure(fragment);
+      const text = fragment.text.replace(TRAILING_SPACES, '');
+      if (text) {
+        wordWidth =
+          advance + (text === fragment.text ? width : measure({ run: fragment.run, text }));
+      }
+      advance += width;
     }
-    if (wordWidth > maxWidth) {
-      const fragments = splitWord(piece, maxWidth, widthOf(piece.run));
-      for (const fragment of fragments.slice(0, -1)) lines.push([fragment]);
-      const last = fragments[fragments.length - 1];
-      line = [last];
-      lineWidth = measure(last);
+    if (line.length && lineWidth + wordWidth > maxWidth) finishLine();
+    if (wordWidth <= maxWidth) {
+      for (const fragment of piece) line.push(fragment);
+      lineWidth += advance;
       continue;
     }
-    line.push({ run: piece.run, text: piece.word + piece.spaces });
-    lineWidth += measure({ run: piece.run, text: piece.word + piece.spaces });
+    // Only a piece wider than a whole line needs to split between characters.
+    for (const { run, text } of piece) {
+      let current = '';
+      for (const [character] of text.matchAll(CHARACTER_WITH_MARKS)) {
+        if (
+          (line.length || current) &&
+          !TRAILING_SPACES.test(character) &&
+          lineWidth + measure({ run, text: current + character }) > maxWidth
+        ) {
+          if (current) line.push({ run, text: current });
+          finishLine();
+          current = '';
+        }
+        current += character;
+      }
+      line.push({ run, text: current });
+      lineWidth += measure({ run, text: current });
+    }
   }
   lines.push(line);
   return lines;
@@ -168,11 +205,12 @@ export function layoutText(op: TextOp, measureEm: MeasureEm): TextLine[] {
   let previousRun: StyledRun | undefined;
   const lines: { fragments: Fragment[]; align: TextAlign; metrics: LineMetrics }[] = [];
   for (const paragraph of op.paragraphs) {
-    for (const fragments of wrap(paragraph, maxWidth, measure)) {
+    for (const line of wrap(paragraph, maxWidth, measure)) {
+      const fragments = mergeFragments(line);
       const runs = fragments.map((fragment) => fragment.run);
       // An empty line is as tall as the text before it.
       const metrics = lineMetrics(runs, previousRun ?? op.paragraphs[0]?.runs[0], size);
-      lines.push({ fragments: mergeFragments(fragments), align: paragraph.align, metrics });
+      lines.push({ fragments, align: paragraph.align, metrics });
       previousRun = runs[runs.length - 1] ?? previousRun;
     }
   }
@@ -196,7 +234,9 @@ export function layoutText(op: TextOp, measureEm: MeasureEm): TextLine[] {
     y += heights[index] * op.spacing;
     // Spaces at the end of a line take no room when aligning it.
     const texts = fragments.map((fragment, fragmentIndex) =>
-      fragmentIndex === fragments.length - 1 ? fragment.text.replace(/ +$/, '') : fragment.text,
+      fragmentIndex === fragments.length - 1
+        ? fragment.text.replace(TRAILING_SPACES, '')
+        : fragment.text,
     );
     const widths = texts.map((text, fragmentIndex) =>
       measure({ run: fragments[fragmentIndex].run, text }),
