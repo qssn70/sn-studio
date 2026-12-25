@@ -1,5 +1,7 @@
 # SN Studio
 
+English | [简体中文](README.zh-CN.md)
+
 An unofficial browser studio for StarNote `.note` notebooks: recolour, filter, write, print, and
 export to PDF, PNG, SVG, or JSON. Everything runs locally on your device and works offline after one
 visit.
@@ -18,8 +20,8 @@ SN Studio is not made by or affiliated with the makers of StarNote.
 Nothing leaves your device: no uploads, analytics, or remote fonts. A service worker caches the
 app for offline use. Your browser stores only:
 
-- **Settings** (theme, layout, pens, colours, presets, print options, autosave interval) in
-  `localStorage`.
+- **Settings** (language, theme, layout, pens, colours, presets, print options, autosave interval)
+  in `localStorage`.
 - **Recent notebooks, autosaves, and fonts** (up to 12 `.note` copies, autosaved copies, and any
   `.ttf`/`.otf` font files you add) in IndexedDB. Turning off **Remember notebooks opened here**
   forgets stored notebooks except browser autosaves.
@@ -46,6 +48,8 @@ Clearing site data removes everything.
   video, or `.note` (keep your original `.note` as a backup).
 - **Keep your work:** Optional per-notebook autosave (1–30 min), recent notebooks shelf, presets,
   and resizable panels.
+- **Languages:** Switch between English and Simplified Chinese from the top bar or context menu
+  (matched to your browser language on first visit).
 
 ## Keyboard shortcuts
 
